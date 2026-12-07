@@ -37,6 +37,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Documents
     Route::get('/documents/search', [DocumentController::class, 'search'])->name('documents.search');
+    Route::get('/documents/next-number', [DocumentController::class, 'nextNumber'])->name('documents.next-number');
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
     Route::post('/documents/{document}/scan', [DocumentController::class, 'recordScan'])->name('documents.scan');
@@ -49,7 +50,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/document-types/{documentType}', [DocumentTypeController::class, 'update'])->name('document-types.update');
     Route::delete('/document-types/{documentType}', [DocumentTypeController::class, 'destroy'])->name('document-types.destroy');
 
-    // Folders (admin only)
+    // Folders, shown as Offices (admin only)
     Route::get('/folders', [FolderController::class, 'index'])->name('folders.index');
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
     Route::put('/folders/{folder}', [FolderController::class, 'update'])->name('folders.update');

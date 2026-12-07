@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use App\Models\Folder;
+use App\Models\User;
+use App\Support\Abbreviation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 class FolderController extends Controller
 {
-    /** Folders is now a tab on the Settings page; the old URL still lands there. */
+    /** Folders (shown as Offices) is a tab on the Settings page; the old URL still lands there. */
     public function index()
     {
         return redirect()->route('settings.index', ['tab' => 'folders']);
@@ -22,12 +24,13 @@ class FolderController extends Controller
 
         $request->validate([
             'name'               => 'required|string|max:100|unique:folders,name',
+            'code'               => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9-]+$/'],
             'roles'              => 'array',
             'roles.*.role_id'    => 'required|exists:roles,id',
             'roles.*.permission' => 'required|in:manage,read_only',
         ]);
 
-        $folder = Folder::create(['name' => $request->name]);
+        $folder = Folder::create(['name' => $request->name, 'code' => $this->code($request)]);
 
         if ($request->roles) {
             $sync = [];
@@ -46,12 +49,13 @@ class FolderController extends Controller
 
         $request->validate([
             'name'               => 'required|string|max:100|unique:folders,name,' . $folder->id,
+            'code'               => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9-]+$/'],
             'roles'              => 'array',
             'roles.*.role_id'    => 'required|exists:roles,id',
             'roles.*.permission' => 'required|in:manage,read_only',
         ]);
 
-        $folder->update(['name' => $request->name]);
+        $folder->update(['name' => $request->name, 'code' => $this->code($request)]);
 
         $sync = [];
         foreach ($request->roles ?? [] as $role) {
@@ -66,13 +70,21 @@ class FolderController extends Controller
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
-        // SQL Server can't null this on delete itself (see the
-        // link_department_to_folders migration), so unlink documents first.
+        // SQL Server can't null these on delete itself (see the
+        // link_department_to_folders and add_office_codes_and_numbering_counters
+        // migrations), so unlink documents and user accounts first.
         DB::transaction(function () use ($folder) {
             Document::where('folder_id', $folder->id)->update(['folder_id' => null]);
+            User::where('folder_id', $folder->id)->update(['folder_id' => null]);
             $folder->delete();
         });
 
         return back();
+    }
+
+    /** A blank code is made from the name (General Administration Office → GAO). */
+    private function code(Request $request): string
+    {
+        return Abbreviation::clean($request->code) ?? Abbreviation::from($request->name);
     }
 }

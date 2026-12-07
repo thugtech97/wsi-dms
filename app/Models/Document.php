@@ -72,7 +72,7 @@ class Document extends Model implements Auditable
         return $this->belongsTo(DocumentType::class);
     }
 
-    /** The department this document belongs to — a folder from Settings → Folders. */
+    /** The office this document belongs to — a folder, shown as an office in Settings → Offices. */
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);

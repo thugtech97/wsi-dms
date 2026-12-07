@@ -1,7 +1,7 @@
 import { useResponsive } from '@/hooks/useResponsive';
 
 // export default function DocumentFilter({ filters, onChange, onClear, documentTypes = [] }) {
-export default function DocumentFilter({ filters, onChange, onClear, onAddNew, documentTypes = [] }) {
+export default function DocumentFilter({ filters, onChange, onClear, onAddNew, folders = [] }) {
     const { isMobile } = useResponsive();
 
     return (
@@ -28,14 +28,14 @@ export default function DocumentFilter({ filters, onChange, onClear, onAddNew, d
                         />
                     </div>
 
-                    {/* Document Type filter */}
+                    {/* Office filter */}
                     <select
-                        value={filters.type}
-                        onChange={e => onChange('type', e.target.value)}
+                        value={filters.department}
+                        onChange={e => onChange('department', e.target.value)}
                         style={{ flex: isMobile ? undefined : 1, minWidth: isMobile ? undefined : 140, padding: '0.47rem 0.75rem', fontSize: '0.85rem', border: '1px solid #cbd5e1', borderRadius: 6, color: '#1e293b', outline: 'none', background: '#fff' }}
                     >
-                        <option value="">All Types</option>
-                        {documentTypes.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
+                        <option value="">All Offices</option>
+                        {folders.map(f => <option key={f.id} value={f.name}>{f.name}</option>)}
                     </select>
 
                     {/* text search + action buttons */}

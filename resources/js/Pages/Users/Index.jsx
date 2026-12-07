@@ -3,7 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import DmsLayout from '@/Layouts/DmsLayout';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 
-export default function UsersIndex({ users, roles }) {
+export default function UsersIndex({ users, roles, offices = [] }) {
     const { auth } = usePage().props;
     const isAdmin = auth?.user?.role === 'admin';
     const { confirm, dialog } = useConfirm();
@@ -71,7 +71,7 @@ export default function UsersIndex({ users, roles }) {
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                     <thead>
                                         <tr>
-                                            {['Name', 'Email', 'Role', 'Documents', 'Joined', isAdmin ? 'Actions' : null].filter(Boolean).map(h => (
+                                            {['Name', 'Email', 'Office', 'Role', 'Documents', 'Joined', isAdmin ? 'Actions' : null].filter(Boolean).map(h => (
                                                 <th key={h} style={thSt}>{h}</th>
                                             ))}
                                         </tr>
@@ -149,9 +149,10 @@ export default function UsersIndex({ users, roles }) {
                 <UserFormModal
                     title="Create User"
                     roles={roles}
+                    offices={offices}
                     onClose={() => setShowCreateModal(false)}
                     onSubmit={(form) => form.post(route('users.store'), { onSuccess: () => setShowCreateModal(false) })}
-                    initialData={{ name: '', email: '', password: '', password_confirmation: '', role: roles[0]?.name ?? 'user' }}
+                    initialData={{ name: '', email: '', password: '', password_confirmation: '', role: roles[0]?.name ?? 'user', folder_id: '' }}
                     requirePassword
                 />
             )}
@@ -160,9 +161,10 @@ export default function UsersIndex({ users, roles }) {
                 <UserFormModal
                     title="Edit User"
                     roles={roles}
+                    offices={offices}
                     onClose={() => setEditingUser(null)}
                     onSubmit={(form) => form.put(route('users.update', editingUser.id), { onSuccess: () => setEditingUser(null) })}
-                    initialData={{ name: editingUser.name, email: editingUser.email, password: '', password_confirmation: '', role: editingUser.role }}
+                    initialData={{ name: editingUser.name, email: editingUser.email, password: '', password_confirmation: '', role: editingUser.role, folder_id: editingUser.folder_id ? String(editingUser.folder_id) : '' }}
                     requirePassword={false}
                 />
             )}
@@ -172,7 +174,7 @@ export default function UsersIndex({ users, roles }) {
 }
 
 // ── User Form Modal (shared for create + edit) ─────────────────────────────────
-function UserFormModal({ title, roles, onClose, onSubmit, initialData, requirePassword }) {
+function UserFormModal({ title, roles, offices = [], onClose, onSubmit, initialData, requirePassword }) {
     const form = useForm(initialData);
 
     function handleSubmit(e) {
@@ -210,6 +212,17 @@ function UserFormModal({ title, roles, onClose, onSubmit, initialData, requirePa
                             ))}
                         </select>
                         {form.errors.role && <Err>{form.errors.role}</Err>}
+                    </div>
+                    <div>
+                        <label style={labelSt}>Office</label>
+                        <select value={form.data.folder_id} onChange={e => form.setData('folder_id', e.target.value)} style={inputSt}>
+                            <option value="">No office</option>
+                            {offices.map(o => <option key={o.id} value={String(o.id)}>{o.name}</option>)}
+                        </select>
+                        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>
+                            New documents start on this office, and their number carries its code. Access still comes from the role.
+                        </p>
+                        {form.errors.folder_id && <Err>{form.errors.folder_id}</Err>}
                     </div>
                     <div>
                         <label style={labelSt}>{requirePassword ? 'Password' : 'New Password (leave blank to keep current)'}</label>
@@ -253,6 +266,7 @@ function UserRow({ user, roles, isAdmin, currentUserId, onEdit, onDelete }) {
                 {isSelf && <span style={{ fontSize: '0.7rem', color: '#6366f1', background: '#eef2ff', padding: '0.1rem 0.4rem', borderRadius: 3, fontWeight: 500 }}>You</span>}
             </td>
             <td style={tdSt}><span style={{ color: '#64748b' }}>{user.email}</span></td>
+            <td style={tdSt}><span style={{ color: user.office ? '#334155' : '#cbd5e1', fontSize: '0.82rem' }}>{user.office ?? '—'}</span></td>
             <td style={tdSt}><RoleBadge role={user.role} /></td>
             <td style={tdSt}><span style={{ color: '#64748b' }}>{user.documents_count} docs</span></td>
             <td style={tdSt}><span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>{user.created_at}</span></td>

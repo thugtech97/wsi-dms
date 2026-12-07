@@ -134,14 +134,14 @@ class ReportController extends Controller
         $filters = [
             'Document Type' => $request->dl_type  ?: 'All Types',
             'Label'          => $request->dl_label ?: 'All',
-            'Department'     => $request->dl_dept  ?: 'All',
+            'Office'         => $request->dl_dept  ?: 'All',
             'Date From'      => $request->dl_from  ?? 'Any',
             'Date To'        => $request->dl_to    ?? 'Any',
         ];
 
         return view('reports.print', [
             'title'     => 'Document List per Type',
-            'headers'   => ['Code IDs', 'Label', 'Document Type', 'Department', 'Added By', 'Document Date'],
+            'headers'   => ['Code IDs', 'Label', 'Document Type', 'Office', 'Added By', 'Document Date'],
             'rows'      => $rows->all(),
             'filters'   => $filters,
             'generated' => SystemSetting::formatDateTime(now()),

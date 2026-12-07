@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Folder;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ class UserController extends Controller
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
-        $users = User::with('roles')
+        $users = User::with(['roles', 'office'])
             ->withCount('documents')
             ->latest()
             ->get()
@@ -24,6 +25,8 @@ class UserController extends Controller
                 'name'           => $u->name,
                 'email'          => $u->email,
                 'role'           => $u->roles->first()?->name ?? 'user',
+                'folder_id'      => $u->folder_id,
+                'office'         => $u->office?->name,
                 'documents_count'=> $u->documents_count,
                 'created_at'     => SystemSetting::formatDate($u->created_at),
             ]);
@@ -31,6 +34,7 @@ class UserController extends Controller
         return Inertia::render('Users/Index', [
             'users' => $users,
             'roles' => Role::withCount('users')->orderBy('name')->get(['id', 'name']),
+            'offices' => Folder::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -43,11 +47,13 @@ class UserController extends Controller
             'email'    => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8|confirmed',
             'role'     => 'required|exists:roles,name',
+            'folder_id' => 'nullable|exists:folders,id',
         ]);
 
         $user = User::create([
             'name'     => $request->name,
             'email'    => $request->email,
+            'folder_id' => $request->folder_id ?: null,
             'password' => Hash::make($request->password),
         ]);
 
@@ -74,11 +80,13 @@ class UserController extends Controller
             'email'    => 'required|email|max:255|unique:users,email,' . $user->id,
             'password' => 'nullable|string|min:8|confirmed',
             'role'     => 'required|exists:roles,name',
+            'folder_id' => 'nullable|exists:folders,id',
         ]);
 
         $user->update([
             'name'  => $request->name,
             'email' => $request->email,
+            'folder_id' => $request->folder_id ?: null,
             ...($request->filled('password') ? ['password' => Hash::make($request->password)] : []),
         ]);
 

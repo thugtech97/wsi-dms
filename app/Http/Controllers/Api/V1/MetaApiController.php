@@ -64,14 +64,14 @@ class MetaApiController extends ApiController
     public function documentTypes(): JsonResponse
     {
         return $this->ok(
-            DocumentType::orderBy('name')->get(['id', 'name'])->all(),
+            DocumentType::orderBy('name')->get(['id', 'name', 'code'])->all(),
         );
     }
 
     public function folders(): JsonResponse
     {
         return $this->ok(
-            Folder::orderBy('name')->get(['id', 'name'])->all(),
+            Folder::orderBy('name')->get(['id', 'name', 'code'])->all(),
         );
     }
 

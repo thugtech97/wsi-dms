@@ -3,12 +3,14 @@ import { useForm } from '@inertiajs/react';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 
 // Settings → Document Types tab. Lives on the Settings page, so no layout of its own.
+// Each type has a code for the {TYPE} part of a document number (MEMO), and
+// says whether that number is locked (Immutable) or may be typed over (Override).
 export default function DocumentTypesPanel({ documentTypes, folders }) {
     const [editing, setEditing] = useState(null);
     const { confirm, dialog } = useConfirm();
 
-    const createForm = useForm({ name: '', folder_id: '' });
-    const editForm   = useForm({ name: '', folder_id: '' });
+    const createForm = useForm({ name: '', code: '', folder_id: '', allow_override: false });
+    const editForm   = useForm({ name: '', code: '', folder_id: '', allow_override: false });
     const deleteForm = useForm({});
 
     function handleCreate(e) {
@@ -21,7 +23,12 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
 
     function startEdit(type) {
         setEditing(type.id);
-        editForm.setData({ name: type.name, folder_id: type.folder_id ? String(type.folder_id) : '' });
+        editForm.setData({
+            name:           type.name,
+            code:           type.code ?? '',
+            folder_id:      type.folder_id ? String(type.folder_id) : '',
+            allow_override: Boolean(type.allow_override),
+        });
     }
 
     function handleEdit(e, id) {
@@ -64,24 +71,44 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                                 />
                                 {createForm.errors.name && <Err>{createForm.errors.name}</Err>}
                             </div>
+                            <div style={{ width: 120 }}>
+                                <label style={labelSt}>Code</label>
+                                <input
+                                    type="text"
+                                    value={createForm.data.code}
+                                    onChange={e => createForm.setData('code', e.target.value.toUpperCase())}
+                                    placeholder="e.g. MEMO"
+                                    maxLength={20}
+                                    style={inputSt}
+                                />
+                                {createForm.errors.code && <Err>{createForm.errors.code}</Err>}
+                            </div>
                             <div style={{ minWidth: 180 }}>
-                                <label style={labelSt}>Folder (optional)</label>
+                                <label style={labelSt}>Office (optional)</label>
                                 <select
                                     value={createForm.data.folder_id}
                                     onChange={e => createForm.setData('folder_id', e.target.value)}
                                     style={inputSt}
                                 >
-                                    <option value="">No folder</option>
+                                    <option value="">No office</option>
                                     {folders.map(f => (
                                         <option key={f.id} value={String(f.id)}>{f.name}</option>
                                     ))}
                                 </select>
                                 {createForm.errors.folder_id && <Err>{createForm.errors.folder_id}</Err>}
                             </div>
+                            <div style={{ minWidth: 150 }}>
+                                <label style={labelSt}>Document Number</label>
+                                <OverrideSelect value={createForm.data.allow_override} onChange={v => createForm.setData('allow_override', v)} />
+                            </div>
                             <IndigoBtn type="submit" disabled={createForm.processing}>
                                 {createForm.processing ? 'Adding...' : 'Add Type'}
                             </IndigoBtn>
                         </div>
+                        <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '0.6rem 0 0' }}>
+                            The code fills <code>{'{TYPE}'}</code> in the numbering format; left blank it is made from the name (Memo → MEMO).
+                            Immutable keeps the generated number; Override lets the person adding the document change it.
+                        </p>
                     </form>
                 </Card>
 
@@ -93,7 +120,7 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <thead>
                                 <tr>
-                                    {['Name', 'Folder', 'Documents', 'Actions'].map(h => (
+                                    {['Name', 'Code', 'Office', 'Number', 'Documents', 'Actions'].map(h => (
                                         <th key={h} style={thSt}>{h}</th>
                                     ))}
                                 </tr>
@@ -112,22 +139,36 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                                                         onChange={e => editForm.setData('name', e.target.value)}
                                                         style={{ ...inputSt, margin: 0, minWidth: 140 }}
                                                     />
+                                                    <input
+                                                        value={editForm.data.code}
+                                                        onChange={e => editForm.setData('code', e.target.value.toUpperCase())}
+                                                        placeholder="Code"
+                                                        maxLength={20}
+                                                        style={{ ...inputSt, margin: 0, width: 100 }}
+                                                    />
                                                     <select
                                                         value={editForm.data.folder_id}
                                                         onChange={e => editForm.setData('folder_id', e.target.value)}
                                                         style={{ ...inputSt, margin: 0, minWidth: 140 }}
                                                     >
-                                                        <option value="">No folder</option>
+                                                        <option value="">No office</option>
                                                         {folders.map(f => (
                                                             <option key={f.id} value={String(f.id)}>{f.name}</option>
                                                         ))}
                                                     </select>
+                                                    <OverrideSelect value={editForm.data.allow_override} onChange={v => editForm.setData('allow_override', v)} style={{ margin: 0, width: 130 }} />
                                                     <IndigoBtn type="submit" small disabled={editForm.processing}>Save</IndigoBtn>
                                                     <GhostBtn type="button" onClick={() => setEditing(null)}>Cancel</GhostBtn>
+                                                    {(editForm.errors.name || editForm.errors.code) && (
+                                                        <div style={{ width: '100%' }}><Err>{editForm.errors.name || editForm.errors.code}</Err></div>
+                                                    )}
                                                 </form>
                                             ) : (
                                                 <span style={{ fontWeight: 500, color: '#0f172a' }}>{type.name}</span>
                                             )}
+                                        </td>
+                                        <td style={tdSt}>
+                                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#334155' }}>{type.number_code || '—'}</span>
                                         </td>
                                         <td style={tdSt}>
                                             {type.folder_name ? (
@@ -137,6 +178,11 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                                             ) : (
                                                 <span style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>—</span>
                                             )}
+                                        </td>
+                                        <td style={tdSt}>
+                                            {type.allow_override
+                                                ? <span style={{ fontSize: '0.75rem', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', borderRadius: 4, padding: '0.15rem 0.5rem', fontWeight: 600 }}>Override</span>
+                                                : <span style={{ fontSize: '0.75rem', background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0', borderRadius: 4, padding: '0.15rem 0.5rem', fontWeight: 600 }}>Immutable</span>}
                                         </td>
                                         <td style={tdSt}>
                                             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{type.documents_count ?? 0} docs</span>
@@ -172,6 +218,15 @@ function Card({ title, children }) {
             <div style={{ padding: '0.85rem 1.25rem', borderBottom: '1px solid #f1f5f9', fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>{title}</div>
             <div style={{ padding: '1.25rem' }}>{children}</div>
         </div>
+    );
+}
+/** Immutable: the generated number stands. Override: the user may type over it. */
+function OverrideSelect({ value, onChange, style }) {
+    return (
+        <select value={value ? '1' : '0'} onChange={e => onChange(e.target.value === '1')} style={{ ...inputSt, ...style }}>
+            <option value="0">Immutable</option>
+            <option value="1">Override</option>
+        </select>
     );
 }
 function Err({ children }) {

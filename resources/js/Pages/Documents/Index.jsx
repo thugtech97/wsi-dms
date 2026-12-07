@@ -21,7 +21,7 @@ const matchesCode = (doc, needle) => {
         (c.value ?? '').toLowerCase().includes(code));
 };
 
-export default function DocumentsIndex({ documents, documentTypes, folders = [], users = [], roles = [], formFields = [], filters: serverFilters, openDocId }) {
+export default function DocumentsIndex({ documents, documentTypes, folders = [], users = [], roles = [], formFields = [], filters: serverFilters, openDocId, userOfficeId = null }) {
     const { isMobile, isTablet } = useResponsive();
     // Classes the user's role may file documents into (folder "manage" grant).
     const manageableTypes = documentTypes.filter(t => t.can_manage !== false);
@@ -76,7 +76,7 @@ export default function DocumentsIndex({ documents, documentTypes, folders = [],
         const s = scanValue.toLowerCase().trim();
         return doc.label.toLowerCase().includes(l)
             && (t === '' || doc.type.toLowerCase().includes(t))
-            && (d === '' || doc.department.toLowerCase().includes(d))
+            && (d === '' || doc.department === filters.department)
             && (o === '' || doc.owner.toLowerCase().includes(o))
             && (s === '' || matchesCode(doc, s));
     });
@@ -148,7 +148,7 @@ export default function DocumentsIndex({ documents, documentTypes, folders = [],
                         onChange={handleFilterChange} 
                         onClear={handleClear} 
                         onAddNew={manageableTypes.length ? () => setShowUploadModal(true) : null}
-                        documentTypes={documentTypes} 
+                        folders={folders}
                     />
                     <DocumentTable documents={filtered} documentTypes={documentTypes} folders={folders} users={users} roles={roles} formFields={formFields} />
                 </div>
@@ -162,6 +162,7 @@ export default function DocumentsIndex({ documents, documentTypes, folders = [],
                     users={users}
                     roles={roles}
                     formFields={formFields}
+                    defaultOfficeId={userOfficeId}
                     onClose={() => setShowUploadModal(false)}
                 />
             )}
@@ -176,7 +177,7 @@ export default function DocumentsIndex({ documents, documentTypes, folders = [],
 }
 
 // ── Upload Modal Wrapper ──────────────────────────────────────────────────────
-function UploadModal({ documentTypes, folders, users, roles, formFields, onClose }) {
+function UploadModal({ documentTypes, folders, users, roles, formFields, defaultOfficeId, onClose }) {
     const handleKey = useCallback(e => { if (e.key === 'Escape') onClose(); }, [onClose]);
     
     useEffect(() => {
@@ -209,6 +210,7 @@ function UploadModal({ documentTypes, folders, users, roles, formFields, onClose
                         users={users}
                         roles={roles}
                         formFields={formFields}
+                        defaultOfficeId={defaultOfficeId}
                         onSuccess={onClose}
                     />
                 </div>
@@ -269,7 +271,7 @@ function ScanResultModal({ doc, onClose }) {
                 <div style={{ padding: '1rem 1.25rem' }}>
                     <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Document</div>
                     <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem', marginBottom: 2, wordBreak: 'break-word' }}>{doc.label}</div>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{doc.type} · {doc.owner} · {doc.documentDate}</div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{[doc.department, doc.owner, doc.documentDate].filter(v => v && v !== '—').join(' · ')}</div>
                 </div>
 
                 {/* Actions */}

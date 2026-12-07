@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 
-// Settings → Folders tab. Lives on the Settings page, so no layout of its own.
+// Settings → Offices tab (folders in the code). Lives on the Settings page, so no
+// layout of its own. An office's code fills {OFFICE} in the document number.
 export default function FoldersPanel({ folders, availableRoles }) {
     const [editingFolder, setEditingFolder] = useState(null);
     const { confirm, dialog } = useConfirm();
 
-    const createForm = useForm({ name: '', roles: [] });
+    const createForm = useForm({ name: '', code: '', roles: [] });
     const deleteForm = useForm({});
 
     function addCreateRole() {
@@ -27,9 +28,9 @@ export default function FoldersPanel({ folders, availableRoles }) {
 
     async function handleDelete(id, name) {
         const ok = await confirm({
-            title: `Delete folder “${name}”?`,
-            message: 'Document types in this folder will be unlinked, not deleted.',
-            confirmLabel: 'Delete folder',
+            title: `Delete office “${name}”?`,
+            message: 'Document types, documents and user accounts in this office will be unlinked, not deleted.',
+            confirmLabel: 'Delete office',
             tone: 'danger',
         });
         if (!ok) return;
@@ -42,19 +43,32 @@ export default function FoldersPanel({ folders, availableRoles }) {
             <div>
 
                 {/* Create */}
-                <Card title="Create Folder">
+                <Card title="Create Office">
                     <form onSubmit={handleCreate}>
                         <div style={{ marginBottom: '1rem' }}>
-                            <label style={labelSt}>Folder Name</label>
+                            <label style={labelSt}>Office Name</label>
                             <input
                                 type="text"
                                 value={createForm.data.name}
                                 onChange={e => createForm.setData('name', e.target.value)}
-                                placeholder="e.g. Human Resources"
+                                placeholder="e.g. General Administration Office"
                                 style={inputSt}
                                 required
                             />
                             {createForm.errors.name && <Err>{createForm.errors.name}</Err>}
+                        </div>
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={labelSt}>Office Code</label>
+                            <input
+                                type="text"
+                                value={createForm.data.code}
+                                onChange={e => createForm.setData('code', e.target.value.toUpperCase())}
+                                placeholder="e.g. GAO (blank: made from the name)"
+                                maxLength={20}
+                                style={inputSt}
+                            />
+                            <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>Fills <code>{'{OFFICE}'}</code> in the document number.</p>
+                            {createForm.errors.code && <Err>{createForm.errors.code}</Err>}
                         </div>
 
                         <div style={{ marginBottom: '1rem' }}>
@@ -81,20 +95,20 @@ export default function FoldersPanel({ folders, availableRoles }) {
                         </div>
 
                         <IndigoBtn type="submit" disabled={createForm.processing}>
-                            {createForm.processing ? 'Creating...' : 'Create Folder'}
+                            {createForm.processing ? 'Creating...' : 'Create Office'}
                         </IndigoBtn>
                     </form>
                 </Card>
 
                 {/* List */}
-                <Card title={`${folders.length} Folder${folders.length !== 1 ? 's' : ''}`}>
+                <Card title={`${folders.length} Office${folders.length !== 1 ? 's' : ''}`}>
                     {folders.length === 0 ? (
-                        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No folders yet.</p>
+                        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No offices yet.</p>
                     ) : (
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <thead>
                                 <tr>
-                                    {['Folder', 'Doc Types', 'Role Access', 'Actions'].map(h => (
+                                    {['Office', 'Code', 'Doc Types', 'Role Access', 'Actions'].map(h => (
                                         <th key={h} style={thSt}>{h}</th>
                                     ))}
                                 </tr>
@@ -109,6 +123,9 @@ export default function FoldersPanel({ folders, availableRoles }) {
                                                 <FolderIcon color="#6366f1" />
                                                 {folder.name}
                                             </span>
+                                        </td>
+                                        <td style={tdSt}>
+                                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#334155' }}>{folder.number_code || '—'}</span>
                                         </td>
                                         <td style={tdSt}>
                                             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
@@ -164,6 +181,7 @@ export default function FoldersPanel({ folders, availableRoles }) {
 function EditFolderModal({ folder, availableRoles, onClose }) {
     const form = useForm({
         name:  folder.name,
+        code:  folder.code ?? '',
         roles: folder.roles.map(r => ({ role_id: String(r.role_id), permission: r.permission })),
     });
 
@@ -188,14 +206,14 @@ function EditFolderModal({ folder, availableRoles, onClose }) {
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem 1.25rem', borderBottom: '1px solid #f1f5f9' }}>
                     <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <FolderIcon color="#6366f1" /> Edit Folder
+                        <FolderIcon color="#6366f1" /> Edit Office
                     </span>
                     <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4 }}>✕</button>
                 </div>
 
                 <form onSubmit={handleSubmit} style={{ padding: '1.25rem' }}>
                     <div style={{ marginBottom: '1rem' }}>
-                        <label style={labelSt}>Folder Name</label>
+                        <label style={labelSt}>Office Name</label>
                         <input
                             type="text"
                             value={form.data.name}
@@ -204,6 +222,19 @@ function EditFolderModal({ folder, availableRoles, onClose }) {
                             required
                         />
                         {form.errors.name && <Err>{form.errors.name}</Err>}
+                    </div>
+                    <div style={{ marginBottom: '1rem' }}>
+                        <label style={labelSt}>Office Code</label>
+                        <input
+                            type="text"
+                            value={form.data.code}
+                            onChange={e => form.setData('code', e.target.value.toUpperCase())}
+                            placeholder="e.g. GAO (blank: made from the name)"
+                            maxLength={20}
+                            style={inputSt}
+                        />
+                        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>Fills <code>{'{OFFICE}'}</code> in the document number.</p>
+                        {form.errors.code && <Err>{form.errors.code}</Err>}
                     </div>
 
                     <div style={{ marginBottom: '1.25rem' }}>

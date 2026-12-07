@@ -6,9 +6,11 @@ use App\Models\Document;
 use App\Models\DocumentFormField;
 use App\Models\DocumentType;
 use App\Models\Folder;
+use App\Models\NumberingCounter;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\DocumentCodeGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,9 @@ class SettingsController extends Controller
                 ->map(fn ($t) => [
                     'id'              => $t->id,
                     'name'            => $t->name,
+                    'code'            => $t->code,
+                    'number_code'     => $t->numberCode(),
+                    'allow_override'  => $t->allow_override,
                     'folder_id'       => $t->folder_id,
                     'folder_name'     => $t->folder?->name,
                     'documents_count' => $t->documents_count,
@@ -55,6 +60,8 @@ class SettingsController extends Controller
                 ->map(fn ($f) => [
                     'id'                   => $f->id,
                     'name'                 => $f->name,
+                    'code'                 => $f->code,
+                    'number_code'          => $f->numberCode(),
                     'document_types_count' => $f->document_types_count,
                     'roles'                => $f->roles->map(fn ($r) => [
                         'role_id'    => $r->id,
@@ -64,8 +71,14 @@ class SettingsController extends Controller
                 ]),
             'availableRoles' => Role::orderBy('name')->get(['id', 'name']),
             'tab'            => $request->query('tab', 'general'),
-            // The counter the next auto-numbered document will take.
-            'numberingNext' => (int) SystemSetting::get('numbering_sequence') + 1,
+            // Codes the Document Numbering preview fills {OFFICE} and {TYPE} with.
+            'numberingSample' => $this->numberingSample(),
+            // Each prefix's running count, latest first.
+            'numberingCounters' => NumberingCounter::orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get()
+                ->map(fn ($c) => [
+                    'prefix' => preg_replace('/\{N+\}/', '…', $c->prefix),
+                    'next'   => DocumentCodeGenerator::fill($c->prefix, $c->last_number + 1),
+                ]),
             'lastBackup' => ($last = app(BackupService::class)->archives()[0] ?? null)
                 ? SystemSetting::formatDateTime(Carbon::createFromTimestamp($last->getMTime()))
                 : null,
@@ -112,14 +125,26 @@ class SettingsController extends Controller
         return back()->with('success', 'Settings saved and applied.');
     }
 
-    /** Document Numbering → Reset Counter: the next number starts over at 1. */
+    /** Document Numbering → Reset Counter: every prefix starts over at 1. */
     public function resetSequence()
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
-        SystemSetting::set('numbering_sequence', '0');
+        NumberingCounter::query()->delete();
 
-        return back()->with('success', 'Numbering counter reset. The next document starts at 1.');
+        return back()->with('success', 'Numbering counters reset. The next document of every office and type starts at 1.');
+    }
+
+    /** A real office and type to preview the format with, or GAO / MEMO when there are none. */
+    private function numberingSample(): array
+    {
+        $type   = DocumentType::with('folder')->whereNotNull('folder_id')->orderBy('id')->first();
+        $office = $type?->folder ?? Folder::orderBy('id')->first();
+
+        return [
+            'office' => $office?->numberCode() ?: 'GAO',
+            'type'   => $type?->numberCode() ?: 'MEMO',
+        ];
     }
 
     /** Backup Settings → Backup Now: write an archive and hand it down. */

@@ -68,13 +68,14 @@ class DocumentController extends Controller
             ->when($visible !== null, fn ($q) => $q->whereKey($visible))
             ->get()
             ->map(fn ($t) => [
-                'id'         => $t->id,
-                'name'       => $t->name,
-                'folder_id'  => $t->folder_id,
-                'can_manage' => $manageable === null || in_array($t->id, $manageable, true),
+                'id'             => $t->id,
+                'name'           => $t->name,
+                'folder_id'      => $t->folder_id,
+                'allow_override' => $t->allow_override,
+                'can_manage'     => $manageable === null || in_array($t->id, $manageable, true),
             ]);
 
-        // Department is the folder itself, offered under the same grants.
+        // Office is the folder itself, offered under the same grants.
         $folderIds = $user->isAdmin() ? null : $user->folderIds();
         $folders   = Folder::orderBy('name')
             ->when($folderIds !== null, fn ($q) => $q->whereKey($folderIds))
@@ -94,6 +95,8 @@ class DocumentController extends Controller
             'formFields'    => DocumentFormField::active()->ordered()->get()
                                    ->map->toFormArray()->values(),
             'filters'       => $request->only(['label', 'type', 'department']),
+            // The New Document form starts on the office of the signed-in account.
+            'userOfficeId'  => $user->folder_id,
             'openDocId'     => $request->integer('open') ?: null,
         ]);
     }
@@ -138,15 +141,20 @@ class DocumentController extends Controller
             DocumentSchema::rules($fields) + [
                 'code_types'   => 'required|array|min:1',
                 'code_types.*' => 'in:QR,Barcode',
+                // Sent only when the person typed over the generated number.
+                'code_number'  => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-_\/.]*$/'],
             ],
             [
                 'code_types.required' => 'Pick at least one tracking code.',
                 'code_types.min'      => 'Pick at least one tracking code.',
+                'code_number.regex'   => 'Use letters, numbers and - _ / . only, with no spaces.',
             ],
-            DocumentSchema::attributes($fields),
+            DocumentSchema::attributes($fields) + ['code_number' => 'document number'],
         );
 
         $this->ensureCanFileInto($request->input('document_type_id'), $request->input('department'));
+
+        $number = $this->overrideNumber($request);
 
         $document = Document::create(DocumentSchema::payload($fields, $request->all()) + [
             'file_path'        => null,
@@ -154,11 +162,59 @@ class DocumentController extends Controller
             'storage_location' => null,
         ]);
 
-        $this->codes->issue($document, $request->input('code_types', []));
+        $this->codes->issue($document, $request->input('code_types', []), number: $number);
 
         auth()->user()->notify(new DocumentUploadedNotification($document));
 
         return redirect()->route('documents.index');
+    }
+
+    /**
+     * The number the New Document form shows before saving: what the chosen
+     * office and type would be issued next, and whether that type lets the
+     * person type over it. Nothing is used up until the document is saved.
+     */
+    public function nextNumber(Request $request)
+    {
+        $request->validate([
+            'document_type_id' => 'nullable|integer',
+            'office'           => 'nullable|integer',
+        ]);
+
+        $type   = $request->filled('document_type_id') ? DocumentType::with('folder')->find($request->document_type_id) : null;
+        $office = $request->filled('office') ? Folder::find($request->office) : null;
+
+        return response()->json([
+            'number'         => $this->codes->preview($office ?? $type?->folder, $type),
+            'allow_override' => (bool) $type?->allow_override,
+        ]);
+    }
+
+    /**
+     * A document number typed over the generated one. Only document types set
+     * to "Override" accept one, and it must not already be on a document.
+     */
+    private function overrideNumber(Request $request): ?string
+    {
+        $number = trim((string) $request->input('code_number', ''));
+
+        if ($number === '') {
+            return null;
+        }
+
+        if (! DocumentType::find($request->input('document_type_id'))?->allow_override) {
+            throw ValidationException::withMessages([
+                'code_number' => 'This document type keeps its generated number; it cannot be changed.',
+            ]);
+        }
+
+        if (DocumentCodeGenerator::isTaken($number)) {
+            throw ValidationException::withMessages([
+                'code_number' => 'That document number is already used by another document.',
+            ]);
+        }
+
+        return $number;
     }
 
     public function update(Request $request, Document $document)
@@ -169,7 +225,7 @@ class DocumentController extends Controller
 
         $request->validate(DocumentSchema::rules($fields), [], DocumentSchema::attributes($fields));
 
-        // Moving a document into another class or department needs manage rights there too.
+        // Moving a document into another class or office needs manage rights there too.
         if ($request->filled('document_type_id') || $request->filled('department')) {
             $this->ensureCanFileInto($request->input('document_type_id'), $request->input('department'));
         }
@@ -248,8 +304,8 @@ class DocumentController extends Controller
     }
 
     /**
-     * Rejects a document class or department (folder) the user's role may not
-     * add documents to, and a department that is not the class's own folder.
+     * Rejects a document class or office (folder) the user's role may not
+     * add documents to, and an office that is not the class's own.
      */
     private function ensureCanFileInto(int|string|null $typeId, int|string|null $folderId = null): void
     {
@@ -263,7 +319,7 @@ class DocumentController extends Controller
 
         if ($folderId && ! $user->canManageFolder($folderId)) {
             throw ValidationException::withMessages([
-                'department' => 'Your role does not have access to add documents to this department.',
+                'department' => 'Your role does not have access to add documents to this office.',
             ]);
         }
 
@@ -271,7 +327,7 @@ class DocumentController extends Controller
             $typeFolder = DocumentType::find($typeId)?->folder_id;
             if ($typeFolder && (int) $typeFolder !== (int) $folderId) {
                 throw ValidationException::withMessages([
-                    'department' => 'This document type belongs to a different department.',
+                    'department' => 'This document type belongs to a different office.',
                 ]);
             }
         }

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,6 +20,16 @@ class User extends Authenticatable implements Auditable
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class, 'owner_id');
+    }
+
+    /**
+     * The office this account belongs to. The New Document form starts on it,
+     * and so the document number carries its code. It grants nothing by
+     * itself: access still comes from the role grants on each office.
+     */
+    public function office(): BelongsTo
+    {
+        return $this->belongsTo(Folder::class, 'folder_id');
     }
 
     public function isAdmin(): bool
@@ -65,7 +76,7 @@ class User extends Authenticatable implements Auditable
         return $ids === null || in_array((int) $typeId, $ids, true);
     }
 
-    /** Folders (departments) this user may file documents into. */
+    /** Folders (offices) this user may file documents into. */
     public function canManageFolder(int|string|null $folderId): bool
     {
         return $this->isAdmin() || in_array((int) $folderId, $this->folderIds('manage'), true);
@@ -84,6 +95,7 @@ class User extends Authenticatable implements Auditable
     protected $fillable = [
         'name',
         'email',
+        'folder_id',
         'password',
         'last_login_at',
     ];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DocumentType;
+use App\Support\Abbreviation;
 use Illuminate\Http\Request;
 
 class DocumentTypeController extends Controller
@@ -17,15 +18,9 @@ class DocumentTypeController extends Controller
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
-        $request->validate([
-            'name'      => 'required|string|max:100|unique:document_types,name',
-            'folder_id' => 'nullable|exists:folders,id',
-        ]);
+        $request->validate($this->rules());
 
-        DocumentType::create([
-            'name'      => $request->name,
-            'folder_id' => $request->folder_id ?: null,
-        ]);
+        DocumentType::create($this->payload($request));
 
         return back();
     }
@@ -34,15 +29,9 @@ class DocumentTypeController extends Controller
     {
         abort_if(! auth()->user()->hasRole('admin'), 403);
 
-        $request->validate([
-            'name'      => 'required|string|max:100|unique:document_types,name,' . $documentType->id,
-            'folder_id' => 'nullable|exists:folders,id',
-        ]);
+        $request->validate($this->rules($documentType));
 
-        $documentType->update([
-            'name'      => $request->name,
-            'folder_id' => $request->folder_id ?: null,
-        ]);
+        $documentType->update($this->payload($request));
 
         return back();
     }
@@ -53,5 +42,26 @@ class DocumentTypeController extends Controller
         $documentType->delete();
 
         return back();
+    }
+
+    private function rules(?DocumentType $type = null): array
+    {
+        return [
+            'name'           => 'required|string|max:100|unique:document_types,name' . ($type ? ',' . $type->id : ''),
+            'code'           => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9-]+$/'],
+            'folder_id'      => 'nullable|exists:folders,id',
+            'allow_override' => 'boolean',
+        ];
+    }
+
+    /** A blank code is made from the name (Memo → MEMO), so {TYPE} always has a value. */
+    private function payload(Request $request): array
+    {
+        return [
+            'name'           => $request->name,
+            'code'           => Abbreviation::clean($request->code) ?? Abbreviation::from($request->name),
+            'folder_id'      => $request->folder_id ?: null,
+            'allow_override' => $request->boolean('allow_override'),
+        ];
     }
 }

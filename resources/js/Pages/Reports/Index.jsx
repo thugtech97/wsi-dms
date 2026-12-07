@@ -169,8 +169,8 @@ function DocumentListTab({ data, docTypes, filters }) {
                 <FilterField label="Label">
                     <input type="text" value={form.dl_label} onChange={e => setForm(f => ({ ...f, dl_label: e.target.value }))} placeholder="Search label…" style={inputStyle} />
                 </FilterField>
-                <FilterField label="Department">
-                    <input type="text" value={form.dl_dept} onChange={e => setForm(f => ({ ...f, dl_dept: e.target.value }))} placeholder="Filter by department…" style={inputStyle} />
+                <FilterField label="Office">
+                    <input type="text" value={form.dl_dept} onChange={e => setForm(f => ({ ...f, dl_dept: e.target.value }))} placeholder="Filter by office…" style={inputStyle} />
                 </FilterField>
                 <FilterField label="Date From">
                     <input type="date" value={form.dl_from} onChange={e => setForm(f => ({ ...f, dl_from: e.target.value }))} style={inputStyle} />
@@ -187,7 +187,7 @@ function DocumentListTab({ data, docTypes, filters }) {
             {/* Table */}
             <DataTable
                 total={data.total}
-                headers={['Asset', 'Label', 'Document Type', 'Department', 'Added By', 'Document Date']}
+                headers={['Asset', 'Label', 'Document Type', 'Office', 'Added By', 'Document Date']}
                 empty="No documents found."
                 links={data.links}
                 from={data.from} to={data.to}

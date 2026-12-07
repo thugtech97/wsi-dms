@@ -87,11 +87,11 @@ it('rejects an unknown timezone', function () {
 });
 
 it('resets the numbering counter and every setting from the settings page', function () {
-    SystemSetting::set('numbering_sequence', '17');
+    App\Models\NumberingCounter::create(['prefix' => 'GAO-MEMO-2026-{NNNN}', 'last_number' => 17]);
     SystemSetting::set('system_name', 'Custom');
 
     $this->actingAs($this->admin)->post('/settings/numbering/reset')->assertRedirect();
-    expect(SystemSetting::get('numbering_sequence'))->toBe('0');
+    expect(App\Models\NumberingCounter::count())->toBe(0);
 
     $this->actingAs($this->admin)->post('/settings/reset')->assertRedirect('/settings');
     expect(SystemSetting::systemName())->toBe(SystemSetting::DEFAULTS['system_name']);

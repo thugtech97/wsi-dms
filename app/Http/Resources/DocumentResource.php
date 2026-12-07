@@ -20,6 +20,8 @@ class DocumentResource extends JsonResource
         return [
             'id'                => $this->id,
             'label'             => $this->name,
+            'office'            => $this->folder?->name,
+            // The office under its pre-rename key, for existing integrations.
             'department'        => $this->folder?->name,
             'folder_id'         => $this->folder_id,
             'document_type'     => $this->whenLoaded('documentType', fn () => [

@@ -108,9 +108,9 @@ export function resolveOptions(field, sources = {}) {
 }
 
 export default function DynamicFormFields({ fields = [], data, setData, errors = {}, sources = {} }) {
-    // Department is the folder a document type belongs to, so the two dropdowns
-    // stay in step: a chosen department narrows the types to its own, and a
-    // chosen type fills in (or corrects) the department.
+    // Office (the `department` field) is the folder a document type belongs to, so the two dropdowns
+    // stay in step: a chosen office narrows the types to its own, and a
+    // chosen type fills in (or corrects) the office.
     const types    = sources.document_types ?? [];
     const folderOf = typeId => types.find(t => String(t.id) === String(typeId))?.folder_id ?? null;
 

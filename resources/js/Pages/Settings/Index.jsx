@@ -6,9 +6,9 @@ import DocumentTypesPanel from '@/Components/Dms/DocumentTypesPanel';
 import FoldersPanel from '@/Components/Dms/FoldersPanel';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 
-const TABS = [['general', 'General Settings'], ['form', 'Document Form'], ['types', 'Document Types'], ['folders', 'Folders'], ['code', 'Code Format']];
+const TABS = [['general', 'General Settings'], ['form', 'Document Form'], ['types', 'Document Types'], ['folders', 'Offices'], ['code', 'Code Format']];
 
-export default function SettingsIndex({ settings, systemInfo, formFields = [], fieldTypes = [], choiceTypes = [], documentTypes = [], folders = [], availableRoles = [], tab = 'general', numberingNext = 1, lastBackup = null }) {
+export default function SettingsIndex({ settings, systemInfo, formFields = [], fieldTypes = [], choiceTypes = [], documentTypes = [], folders = [], availableRoles = [], tab = 'general', numberingSample = { office: 'GAO', type: 'MEMO' }, numberingCounters = [], lastBackup = null }) {
     const { flash } = usePage().props;
     const { confirm, notify, dialog } = useConfirm();
 
@@ -23,7 +23,7 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
         session_timeout:      s('session_timeout',      '30'),
         idle_logout_warning:  s('idle_logout_warning',  '5'),
         remember_me:          s('remember_me',          '1'),
-        numbering_format:     s('numbering_format',     'INV-{YYYY}-{NNNN}'),
+        numbering_format:     s('numbering_format',     '{OFFICE}-{TYPE}-{YYYY}-{NNNN}'),
         max_file_size:        s('max_file_size',        '20'),
         allowed_types:        s('allowed_types',        'pdf, docx, xlsx, pptx, jpg, png, txt'),
         auto_backup:          s('auto_backup',          '1'),
@@ -60,12 +60,12 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
 
     async function resetCounter() {
         if (!await confirm({
-            title:        'Reset the numbering counter?',
-            message:      'The next document will be numbered from 1 again. Numbers already issued are kept, and any clash is skipped automatically.',
+            title:        'Reset every numbering counter?',
+            message:      'The next document of every office and type will be numbered from 1 again. Numbers already issued are kept, and any clash is skipped automatically.',
             confirmLabel: 'Reset Counter',
             tone:         'warning',
         })) return;
-        router.post(route('settings.numbering.reset'), {}, { preserveScroll: true, only: ['numberingNext', 'flash'] });
+        router.post(route('settings.numbering.reset'), {}, { preserveScroll: true, only: ['numberingCounters', 'flash'] });
     }
 
     // The archive comes back as a file, which Inertia cannot receive, so it is
@@ -102,14 +102,19 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
         ? Math.min(100, Math.round((systemInfo.storageUsedMb / systemInfo.storageTotalMb) * 100))
         : 0;
 
-    // Numbering preview — the same tokens DocumentCodeGenerator::formatNumber() renders.
+    // Numbering preview — the same tokens DocumentCodeGenerator::prefix() renders,
+    // with a real office and type standing in for {OFFICE} and {TYPE}.
     const today   = new Date();
-    const preview = (form.numbering_format.includes('{N') ? form.numbering_format : `${form.numbering_format}-{NNNN}`)
-        .replace('{YYYY}', today.getFullYear())
-        .replace('{YY}',   String(today.getFullYear()).slice(-2))
-        .replace('{MM}',   String(today.getMonth() + 1).padStart(2, '0'))
-        .replace('{DD}',   String(today.getDate()).padStart(2, '0'))
-        .replace(/\{(N+)\}/g, (_, n) => String(numberingNext).padStart(n.length, '0'));
+    const preview = form.numbering_format.trim() === ''
+        ? 'Random 5-digit number (DOC-12345)'
+        : (/\{N+\}/.test(form.numbering_format) ? form.numbering_format : `${form.numbering_format}-{NNNN}`)
+            .replaceAll('{OFFICE}', numberingSample.office)
+            .replaceAll('{TYPE}',   numberingSample.type)
+            .replaceAll('{YYYY}',   today.getFullYear())
+            .replaceAll('{YY}',     String(today.getFullYear()).slice(-2))
+            .replaceAll('{MM}',     String(today.getMonth() + 1).padStart(2, '0'))
+            .replaceAll('{DD}',     String(today.getDate()).padStart(2, '0'))
+            .replace(/\{(N+)\}/g, (_, n) => '1'.padStart(n.length, '0'));
 
     return (
         <DmsLayout activePage="Settings">
@@ -228,18 +233,36 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                             {/* Document Numbering */}
                             <Card title="Document Numbering">
                                 <Field label={<>Numbering Format <HelpIcon /></>}>
-                                    <Input value={form.numbering_format} onChange={v => set('numbering_format', v)} />
+                                    <Input value={form.numbering_format} onChange={v => set('numbering_format', v)} placeholder="{OFFICE}-{TYPE}-{YYYY}-{NNNN}" />
+                                    <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '6px 0 0', lineHeight: 1.5 }}>
+                                        <code>{'{OFFICE}'}</code> office code (GAO) · <code>{'{TYPE}'}</code> document type code (MEMO) ·{' '}
+                                        <code>{'{YYYY}'}</code> <code>{'{YY}'}</code> <code>{'{MM}'}</code> <code>{'{DD}'}</code> date ·{' '}
+                                        <code>{'{NNNN}'}</code> counter. Set the codes under the Offices and Document Types tabs.
+                                    </p>
                                 </Field>
                                 <Field label="Preview">
                                     <div style={{ width: '100%', padding: '0.5rem 0.75rem', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: '0.83rem', color: '#64748b', fontWeight: 500, boxSizing: 'border-box' }}>
                                         {preview}
                                     </div>
                                 </Field>
-                                <Field label={<>Reset Sequence <HelpIcon /></>}>
+                                <Field label={<>Counters <HelpIcon /></>}>
+                                    <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '0 0 8px', lineHeight: 1.5 }}>
+                                        Resets automatically: each office, type and date part counts on its own, so a new year
+                                        (with <code>{'{YYYY}'}</code>) or a different office starts again at 1.
+                                    </p>
+                                    {numberingCounters.length > 0 && (
+                                        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, marginBottom: 8, maxHeight: 160, overflowY: 'auto' }}>
+                                            {numberingCounters.map(c => (
+                                                <div key={c.prefix} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '0.35rem 0.6rem', borderBottom: '1px solid #f1f5f9', fontSize: '0.74rem' }}>
+                                                    <span style={{ color: '#64748b', fontFamily: 'monospace' }}>{c.prefix}</span>
+                                                    <span style={{ color: '#334155', fontWeight: 600, fontFamily: 'monospace' }}>next {c.next}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                     <button type="button" onClick={resetCounter} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.85rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff', fontSize: '0.78rem', fontWeight: 700, color: '#475569', cursor: 'pointer' }}>
-                                        <RefreshIcon /> Reset Counter
+                                        <RefreshIcon /> Reset All Counters
                                     </button>
-                                    <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '6px 0 0' }}>Next number: {numberingNext}</p>
                                 </Field>
                             </Card>
 

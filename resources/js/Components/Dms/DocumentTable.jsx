@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import Badge from './Badge';
 import DynamicFormFields, {
     formDataFromDocument,
     documentFieldValue,
@@ -62,7 +61,8 @@ export default function DocumentTable({ documents, documentTypes = [], folders =
                                 <th style={{ ...TH, width: isMobile ? 110 : 175 }}>Asset</th>
                                 {/* Label column hidden on request — it usually repeats the Document Type. */}
                                 {/* <th style={TH}>Label</th> */}
-                                <th style={TH}>Document Type</th>
+                                {/* Document Type is no longer shown on the list, label or scan page (OMB request); Office is. */}
+                                <th style={TH}>Office</th>
                                 {!isMobile && <th style={TH}>URL</th>}
                                 {/* {!isMobile && <th style={TH}>Department</th>} */}
                                 {!isMobile && <th style={TH}>Added By</th>}
@@ -216,7 +216,7 @@ function DocumentRow({ doc, onView, isMobile }) {
                 {isMobile && <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 2 }}>{doc.department !== '—' ? doc.department : ''}</div>}
             </td> */}
             <td style={{ ...TD, padding: isMobile ? '0.6rem 0.75rem' : TD.padding }}>
-                <Badge type={doc.type} />
+                <span style={{ color: '#334155', fontSize: '0.82rem' }}>{doc.department}</span>
             </td>
             {!isMobile && <td style={TD}><span style={{ color: '#64748b', fontSize: '0.82rem' }}>{doc.link_document_url}</span></td>}
             {/* {!isMobile && <td style={TD}><span style={{ color: '#64748b', fontSize: '0.82rem' }}>{doc.department}</span></td>} */}
@@ -258,8 +258,7 @@ function DocumentViewModal({ doc, documentTypes, folders = [], users, roles, for
     // extra form field, with Added By last. Blank values drop their row.
     const printMeta = useMemo(() => {
         const rows = [
-            ['Document Type', doc.type],
-            ['Department',    doc.department],
+            ['Office',        doc.department],
             ['Document Date', doc.documentDate],
             ...extraFields.map(f => [f.label, formatFieldValue(f, documentFieldValue(f, doc), sources)]),
             ['Added By',      doc.owner],
@@ -428,7 +427,7 @@ function DocumentViewModal({ doc, documentTypes, folders = [], users, roles, for
                             </div>
 
                             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.75rem' }}>
-                                <DetailCard label="Document Type" icon="🏷️"><Badge type={doc.type} /></DetailCard>
+                                <DetailCard label="Office" icon="🏢"><span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{doc.department}</span></DetailCard>
                                 <DetailCard label="Created At" icon="🕒"><span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{doc.createdAt}</span></DetailCard>
                                 <DetailCard label="Document Date" icon="📅"><span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{doc.documentDate}</span></DetailCard>
                                 <DetailCard label="Added By" icon="👤"><span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>{doc.owner}</span></DetailCard>
