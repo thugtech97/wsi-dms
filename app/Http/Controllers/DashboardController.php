@@ -24,31 +24,46 @@ class DashboardController extends Controller
 
     public function index(Request $request)
     {
-        abort_if(! auth()->user()->isAdmin(), 403);
+        $user = auth()->user();
+        abort_unless($user->isAdmin(), 403);
+
+        // An Office Admin's dashboard covers their own office: its document
+        // types, its documents and its people. A Super Admin's covers all.
+        $typeIds = $user->visibleDocumentTypeIds();
+        $userIds = $user->administeredUserIds();
 
         [$preset, $from, $to] = $this->resolveRange($request);
 
         // Every figure on the page is scoped to the selected range, so the
         // cards, both charts and the activity list all describe one period.
         $documents = fn () => Document::query()
+            ->when($typeIds !== null, fn ($q) => $q->whereIn('document_type_id', $typeIds))
             ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('created_at', '<=', $to));
 
         // -- Metric cards -- one per document type -------------------------
-        $docsByType = DocumentType::withCount(['documents' => fn ($q) => $q
-            ->when($from, fn ($q) => $q->where('documents.created_at', '>=', $from))
-            ->when($to, fn ($q) => $q->where('documents.created_at', '<=', $to))])
-            ->get()
-            ->map(fn ($t) => [
-                'name'  => $t->name,
-                'count' => $t->documents_count,
-            ]);
+        $types = DocumentType::with('folder')
+            ->when($typeIds !== null, fn ($q) => $q->whereKey($typeIds))
+            ->withCount(['documents' => fn ($q) => $q
+                ->when($from, fn ($q) => $q->where('documents.created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->where('documents.created_at', '<=', $to))])
+            ->get();
+
+        // Offices keep their own types, so two may share a name ("Memo"); the
+        // office code tells their cards apart.
+        $shared = $types->countBy('name')->filter(fn ($n) => $n > 1);
+
+        $docsByType = $types->map(fn ($t) => [
+            'name'  => $shared->has($t->name) && $t->folder ? "{$t->name} ({$t->folder->numberCode()})" : $t->name,
+            'count' => $t->documents_count,
+        ])->values();
 
         // -- Chart: uploads across the selected range ----------------------
         $uploads = $this->uploadsOverRange($documents(), $from, $to);
 
         // -- Latest user activity (8 entries) ------------------------------
         $recentAudits = Audit::with('user')
+            ->when($userIds !== null, fn ($q) => $q->whereIn('user_id', $userIds))
             ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
             ->latest()
@@ -77,7 +92,7 @@ class DashboardController extends Controller
             ],
             'recentAudits'   => $recentAudits,
             'totalDocuments' => $documents()->count(),
-            'totalUsers'     => User::count(),
+            'totalUsers'     => $userIds === null ? User::count() : count($userIds),
             'filters'        => [
                 'preset' => $preset,
                 'from'   => $from?->toDateString(),

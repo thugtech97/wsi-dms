@@ -7,7 +7,7 @@ use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->admin = User::factory()->create();
-    $this->admin->assignRole(Role::findOrCreate('admin'));
+    $this->admin->assignRole(Role::findOrCreate('super_admin'));
 });
 
 it('renders dates in the saved format, time format and timezone', function () {

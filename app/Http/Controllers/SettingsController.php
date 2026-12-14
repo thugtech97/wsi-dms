@@ -21,7 +21,12 @@ class SettingsController extends Controller
 {
     public function index(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        $user = auth()->user();
+        abort_unless($user->isAdmin(), 403);
+
+        // A Super Admin sees every office; an Office Admin only their own,
+        // and only the Document Types and Offices tabs (see Settings/Index.jsx).
+        $officeId = $user->isSuperAdmin() ? null : (int) $user->folder_id;
 
         // Saved values over the defaults, so the form always shows what is in effect.
         $settings = array_filter(SystemSetting::values(), fn ($v) => $v !== null && $v !== '') + SystemSetting::DEFAULTS;
@@ -45,7 +50,9 @@ class SettingsController extends Controller
                                 ->values(),
             'choiceTypes' => DocumentFormField::CHOICE_TYPES,
             // Document Types and Folders tabs.
-            'documentTypes' => DocumentType::with('folder')->withCount('documents')->orderBy('name')->get()
+            'documentTypes' => DocumentType::with('folder')->withCount('documents')
+                ->when($officeId !== null, fn ($q) => $q->where('folder_id', $officeId))
+                ->orderBy('name')->get()
                 ->map(fn ($t) => [
                     'id'              => $t->id,
                     'name'            => $t->name,
@@ -56,7 +63,9 @@ class SettingsController extends Controller
                     'folder_name'     => $t->folder?->name,
                     'documents_count' => $t->documents_count,
                 ]),
-            'folders' => Folder::with('roles')->withCount('documentTypes')->orderBy('name')->get()
+            'folders' => Folder::with('roles')->withCount('documentTypes')
+                ->when($officeId !== null, fn ($q) => $q->whereKey($officeId))
+                ->orderBy('name')->get()
                 ->map(fn ($f) => [
                     'id'                   => $f->id,
                     'name'                 => $f->name,
@@ -70,7 +79,8 @@ class SettingsController extends Controller
                     ]),
                 ]),
             'availableRoles' => Role::orderBy('name')->get(['id', 'name']),
-            'tab'            => $request->query('tab', 'general'),
+            'tab'            => $request->query('tab', $officeId === null ? 'general' : 'types'),
+            'scope'          => $officeId === null ? 'all' : 'office',
             // Codes the Document Numbering preview fills {OFFICE} and {TYPE} with.
             'numberingSample' => $this->numberingSample(),
             // Each prefix's running count, latest first.
@@ -97,7 +107,7 @@ class SettingsController extends Controller
 
     public function update(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         $allowed = [
             'system_name', 'default_language', 'timezone', 'date_format', 'time_format',
@@ -128,7 +138,7 @@ class SettingsController extends Controller
     /** Document Numbering → Reset Counter: every prefix starts over at 1. */
     public function resetSequence()
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         NumberingCounter::query()->delete();
 
@@ -150,7 +160,7 @@ class SettingsController extends Controller
     /** Backup Settings → Backup Now: write an archive and hand it down. */
     public function backup(BackupService $backups)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         $path = $backups->run();
         $backups->prune();
@@ -161,7 +171,7 @@ class SettingsController extends Controller
     /** Quick Actions → Reset System Settings: back to the defaults. */
     public function reset()
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         SystemSetting::reset();
 

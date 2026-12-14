@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import DmsLayout from '@/Layouts/DmsLayout';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
+import { CORE_ROLES, roleLabel } from '@/Components/Dms/roles';
 
 export default function UsersIndex({ users, roles, offices = [] }) {
     const { auth } = usePage().props;
-    const isAdmin = auth?.user?.role === 'admin';
+    // A Super Admin manages every account and the roles; an Office Admin only
+    // the accounts of their own office (the server sends no others).
+    const isAdmin = Boolean(auth?.user?.is_admin);
+    const isSuper = Boolean(auth?.user?.is_super_admin);
     const { confirm, dialog } = useConfirm();
 
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -62,7 +66,7 @@ export default function UsersIndex({ users, roles, offices = [] }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                             <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>All Users</span>
+                                <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>{isSuper ? 'All Users' : `Users in ${auth?.user?.office ?? 'your office'}`}</span>
                                 <span style={{ background: '#f1f5f9', color: '#334155', fontWeight: 500, padding: '0.25rem 0.6rem', borderRadius: 4, fontSize: '0.8rem' }}>
                                     {users.length} user{users.length !== 1 ? 's' : ''}
                                 </span>
@@ -83,6 +87,7 @@ export default function UsersIndex({ users, roles, offices = [] }) {
                                                 user={user}
                                                 roles={roles}
                                                 isAdmin={isAdmin}
+                                                canManage={isSuper || user.role !== 'super_admin'}
                                                 currentUserId={auth?.user?.id}
                                                 onEdit={() => setEditingUser(user)}
                                                 onDelete={() => handleDeleteUser(user)}
@@ -94,8 +99,8 @@ export default function UsersIndex({ users, roles, offices = [] }) {
                         </div>
                     </div>
 
-                    {/* ── Roles panel ── */}
-                    {isAdmin && (
+                    {/* ── Roles panel (roles are system-wide: Super Admin only) ── */}
+                    {isSuper && (
                         <div style={{ width: 280, flexShrink: 0 }}>
                             <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                                 <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #f1f5f9', fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>
@@ -122,7 +127,7 @@ export default function UsersIndex({ users, roles, offices = [] }) {
 
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                         {roles.map(role => {
-                                            const isCore = role.name === 'admin' || role.name === 'user';
+                                            const isCore = CORE_ROLES.includes(role.name);
                                             return (
                                                 <div key={role.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.75rem', background: '#f8fafc', border: '1px solid #f1f5f9', borderRadius: 6 }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -150,9 +155,10 @@ export default function UsersIndex({ users, roles, offices = [] }) {
                     title="Create User"
                     roles={roles}
                     offices={offices}
+                    officeLocked={!isSuper}
                     onClose={() => setShowCreateModal(false)}
                     onSubmit={(form) => form.post(route('users.store'), { onSuccess: () => setShowCreateModal(false) })}
-                    initialData={{ name: '', email: '', password: '', password_confirmation: '', role: roles[0]?.name ?? 'user', folder_id: '' }}
+                    initialData={{ name: '', email: '', password: '', password_confirmation: '', role: roles.some(r => r.name === 'user') ? 'user' : (roles[0]?.name ?? 'user'), folder_id: !isSuper && auth?.user?.office_id ? String(auth.user.office_id) : '' }}
                     requirePassword
                 />
             )}
@@ -162,6 +168,7 @@ export default function UsersIndex({ users, roles, offices = [] }) {
                     title="Edit User"
                     roles={roles}
                     offices={offices}
+                    officeLocked={!isSuper}
                     onClose={() => setEditingUser(null)}
                     onSubmit={(form) => form.put(route('users.update', editingUser.id), { onSuccess: () => setEditingUser(null) })}
                     initialData={{ name: editingUser.name, email: editingUser.email, password: '', password_confirmation: '', role: editingUser.role, folder_id: editingUser.folder_id ? String(editingUser.folder_id) : '' }}
@@ -174,7 +181,7 @@ export default function UsersIndex({ users, roles, offices = [] }) {
 }
 
 // ── User Form Modal (shared for create + edit) ─────────────────────────────────
-function UserFormModal({ title, roles, offices = [], onClose, onSubmit, initialData, requirePassword }) {
+function UserFormModal({ title, roles, offices = [], officeLocked = false, onClose, onSubmit, initialData, requirePassword }) {
     const form = useForm(initialData);
 
     function handleSubmit(e) {
@@ -208,19 +215,28 @@ function UserFormModal({ title, roles, offices = [], onClose, onSubmit, initialD
                         <label style={labelSt}>Role</label>
                         <select value={form.data.role} onChange={e => form.setData('role', e.target.value)} style={inputSt} required>
                             {roles.map(r => (
-                                <option key={r.id} value={r.name}>{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</option>
+                                <option key={r.id} value={r.name}>{roleLabel(r.name)}</option>
                             ))}
                         </select>
+                        {form.data.role === 'super_admin' && (
+                            <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>Full access to every office and every setting.</p>
+                        )}
+                        {form.data.role === 'admin' && (
+                            <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>Manages the office below only: its document types, its users and its reports. Cannot see other offices.</p>
+                        )}
                         {form.errors.role && <Err>{form.errors.role}</Err>}
                     </div>
                     <div>
                         <label style={labelSt}>Office</label>
-                        <select value={form.data.folder_id} onChange={e => form.setData('folder_id', e.target.value)} style={inputSt}>
-                            <option value="">No office</option>
+                        <select value={form.data.folder_id} onChange={e => form.setData('folder_id', e.target.value)} style={inputSt}
+                            disabled={officeLocked} required={form.data.role === 'admin'}>
+                            {!officeLocked && <option value="">No office</option>}
                             {offices.map(o => <option key={o.id} value={String(o.id)}>{o.name}</option>)}
                         </select>
                         <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>
-                            New documents start on this office, and their number carries its code. Access still comes from the role.
+                            {officeLocked
+                                ? 'Accounts you add belong to your office.'
+                                : 'New documents start on this office, and their number carries its code. Everyone may add documents to their own office.'}
                         </p>
                         {form.errors.folder_id && <Err>{form.errors.folder_id}</Err>}
                     </div>
@@ -247,7 +263,7 @@ function UserFormModal({ title, roles, offices = [], onClose, onSubmit, initialD
 }
 
 // ── User Row ──────────────────────────────────────────────────────────────────
-function UserRow({ user, roles, isAdmin, currentUserId, onEdit, onDelete }) {
+function UserRow({ user, roles, isAdmin, canManage, currentUserId, onEdit, onDelete }) {
     const { data, setData, put, processing } = useForm({ role: user.role });
 
     function handleRoleChange(e) {
@@ -270,12 +286,15 @@ function UserRow({ user, roles, isAdmin, currentUserId, onEdit, onDelete }) {
             <td style={tdSt}><RoleBadge role={user.role} /></td>
             <td style={tdSt}><span style={{ color: '#64748b' }}>{user.documents_count} docs</span></td>
             <td style={tdSt}><span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>{user.created_at}</span></td>
-            {isAdmin && (
+            {isAdmin && !canManage && (
+                <td style={tdSt}><span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Managed by a Super Admin</span></td>
+            )}
+            {isAdmin && canManage && (
                 <td style={tdSt}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <select value={data.role} onChange={handleRoleChange} disabled={processing || isSelf}
                             style={{ padding: '0.35rem 0.6rem', fontSize: '0.8rem', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#334155', cursor: 'pointer' }}>
-                            {roles.map(r => <option key={r.id} value={r.name}>{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</option>)}
+                            {roles.map(r => <option key={r.id} value={r.name}>{roleLabel(r.name)}</option>)}
                         </select>
                         <button onClick={onEdit} title="Edit user" style={{ padding: '0.35rem 0.6rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, cursor: 'pointer', color: '#64748b', fontSize: '0.78rem', fontWeight: 600 }}
                             onMouseEnter={e => { e.currentTarget.style.background = '#eef2ff'; e.currentTarget.style.color = '#4f46e5'; }}
@@ -297,9 +316,13 @@ function UserRow({ user, roles, isAdmin, currentUserId, onEdit, onDelete }) {
 }
 
 function RoleBadge({ role }) {
-    const palette = { admin: { background: '#eef2ff', color: '#4f46e5' }, user: { background: '#f1f5f9', color: '#475569' } };
+    const palette = {
+        super_admin: { background: '#fef3c7', color: '#b45309' },
+        admin:       { background: '#eef2ff', color: '#4f46e5' },
+        user:        { background: '#f1f5f9', color: '#475569' },
+    };
     const s = palette[role] ?? { background: '#f0fdf4', color: '#15803d' };
-    return <span style={{ ...s, fontWeight: 500, padding: '0.25rem 0.55rem', borderRadius: 4, fontSize: '0.75rem' }}>{role}</span>;
+    return <span style={{ ...s, fontWeight: 500, padding: '0.25rem 0.55rem', borderRadius: 4, fontSize: '0.75rem', whiteSpace: 'nowrap' }}>{roleLabel(role)}</span>;
 }
 
 function Err({ children }) {

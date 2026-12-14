@@ -11,7 +11,7 @@ test('login screen can be rendered', function () {
 
 test('an admin lands on the dashboard', function () {
     $user = User::factory()->create();
-    $user->assignRole(Role::create(['name' => 'admin']));
+    $user->assignRole(Role::findOrCreate('super_admin'));
 
     $response = $this->post('/login', [
         'email' => $user->email,

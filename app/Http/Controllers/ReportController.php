@@ -14,12 +14,14 @@ class ReportController extends Controller
 {
     public function index(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isAdmin(), 403);
+        [$typeIds, $userIds] = $this->scope();
 
         $tab = $request->get('tab', 'user-activity');
 
         // ── User Activity ──────────────────────────────────────────────────
         $userActivity = Audit::with('user')
+            ->when($userIds !== null, fn ($q) => $q->whereIn('user_id', $userIds))
             ->whereIn('auditable_type', [Document::class, User::class])
             ->when($request->ua_user,  fn ($q) => $q->where('user_id', $request->ua_user))
             ->when($request->ua_from,  fn ($q) => $q->whereDate('created_at', '>=', $request->ua_from))
@@ -42,6 +44,7 @@ class ReportController extends Controller
 
         // ── Document List per Type ─────────────────────────────────────────
         $documentList = Document::with(['documentType', 'folder', 'owner', 'codes'])
+            ->when($typeIds !== null, fn ($q) => $q->whereIn('document_type_id', $typeIds))
             ->when($request->dl_type,  fn ($q) => $q->whereHas('documentType', fn ($q2) => $q2->where('name', $request->dl_type)))
             ->when($request->dl_label, fn ($q) => $q->where('name', 'like', "%{$request->dl_label}%"))
             ->when($request->dl_dept,  fn ($q) => $q->whereHas('folder', fn ($q2) => $q2->where('name', 'like', "%{$request->dl_dept}%")))
@@ -63,17 +66,19 @@ class ReportController extends Controller
             'tab'          => $tab,
             'userActivity' => $userActivity,
             'documentList' => $documentList,
-            'users'        => User::orderBy('name')->get(['id', 'name']),
-            'docTypes'     => DocumentType::orderBy('name')->get(['id', 'name']),
+            'users'        => User::orderBy('name')->when($userIds !== null, fn ($q) => $q->whereKey($userIds))->get(['id', 'name']),
+            'docTypes'     => DocumentType::orderBy('name')->when($typeIds !== null, fn ($q) => $q->whereKey($typeIds))->get(['id', 'name']),
             'filters'      => $request->only(['tab', 'ua_user', 'ua_from', 'ua_to', 'dl_type', 'dl_label', 'dl_dept', 'dl_from', 'dl_to']),
         ]);
     }
 
     public function printUserActivity(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isAdmin(), 403);
+        [, $userIds] = $this->scope();
 
         $rows = Audit::with('user')
+            ->when($userIds !== null, fn ($q) => $q->whereIn('user_id', $userIds))
             ->whereIn('auditable_type', [Document::class, User::class])
             ->when($request->ua_user, fn ($q) => $q->where('user_id', $request->ua_user))
             ->when($request->ua_from, fn ($q) => $q->whereDate('created_at', '>=', $request->ua_from))
@@ -111,9 +116,11 @@ class ReportController extends Controller
 
     public function printDocumentList(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isAdmin(), 403);
+        [$typeIds] = $this->scope();
 
         $rows = Document::with(['documentType', 'folder', 'owner', 'codes'])
+            ->when($typeIds !== null, fn ($q) => $q->whereIn('document_type_id', $typeIds))
             ->when($request->dl_type,  fn ($q) => $q->whereHas('documentType', fn ($q2) => $q2->where('name', $request->dl_type)))
             ->when($request->dl_label, fn ($q) => $q->where('name', 'like', "%{$request->dl_label}%"))
             ->when($request->dl_dept,  fn ($q) => $q->whereHas('folder', fn ($q2) => $q2->where('name', 'like', "%{$request->dl_dept}%")))
@@ -147,6 +154,19 @@ class ReportController extends Controller
             'generated' => SystemSetting::formatDateTime(now()),
             'total'     => $rows->count(),
         ]);
+    }
+
+    /**
+     * What an admin's reports cover: the document types and the accounts of
+     * their own office for an Office Admin, everything (nulls) for a Super Admin.
+     *
+     * @return array{0: array<int, int>|null, 1: array<int, int>|null}
+     */
+    private function scope(): array
+    {
+        $me = auth()->user();
+
+        return [$me->visibleDocumentTypeIds(), $me->administeredUserIds()];
     }
 
     private function formatEvent(string $event, string $auditableType): string

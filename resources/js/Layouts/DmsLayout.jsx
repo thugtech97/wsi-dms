@@ -24,7 +24,9 @@ export default function DmsLayout({ activePage, onScanChange, onSearchEnter, chi
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [scanCount, setScanCount]     = useState(() => typeof window === 'undefined' ? 0 : Number(localStorage.getItem('dms-scan-count') ?? 0));
     const notifCount = unreadNotificationsCount ?? 0;
-    const isAdmin    = auth?.user?.role === 'admin';
+    // Super Admins and Office Admins both get the admin pages; the server scopes
+    // what an Office Admin sees on them to their own office.
+    const isAdmin    = Boolean(auth?.user?.is_admin);
     const NAV_ITEMS  = ALL_NAV_ITEMS.filter(item => !item.adminOnly || isAdmin);
 
     // ── Global search ─────────────────────────────────────────────────────────

@@ -5,11 +5,14 @@ import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 // Settings → Document Types tab. Lives on the Settings page, so no layout of its own.
 // Each type has a code for the {TYPE} part of a document number (MEMO), and
 // says whether that number is locked (Immutable) or may be typed over (Override).
-export default function DocumentTypesPanel({ documentTypes, folders }) {
+// An Office Admin (officeLocked) adds types to their own office only; `folders`
+// then holds just that office, and the server files them there regardless.
+export default function DocumentTypesPanel({ documentTypes, folders, officeLocked = false }) {
     const [editing, setEditing] = useState(null);
     const { confirm, dialog } = useConfirm();
 
-    const createForm = useForm({ name: '', code: '', folder_id: '', allow_override: false });
+    const ownOffice  = officeLocked && folders[0] ? String(folders[0].id) : '';
+    const createForm = useForm({ name: '', code: '', folder_id: ownOffice, allow_override: false });
     const editForm   = useForm({ name: '', code: '', folder_id: '', allow_override: false });
     const deleteForm = useForm({});
 
@@ -84,13 +87,14 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                                 {createForm.errors.code && <Err>{createForm.errors.code}</Err>}
                             </div>
                             <div style={{ minWidth: 180 }}>
-                                <label style={labelSt}>Office (optional)</label>
+                                <label style={labelSt}>{officeLocked ? 'Office' : 'Office (optional)'}</label>
                                 <select
                                     value={createForm.data.folder_id}
                                     onChange={e => createForm.setData('folder_id', e.target.value)}
                                     style={inputSt}
+                                    disabled={officeLocked}
                                 >
-                                    <option value="">No office</option>
+                                    {!officeLocked && <option value="">No office</option>}
                                     {folders.map(f => (
                                         <option key={f.id} value={String(f.id)}>{f.name}</option>
                                     ))}
@@ -150,8 +154,9 @@ export default function DocumentTypesPanel({ documentTypes, folders }) {
                                                         value={editForm.data.folder_id}
                                                         onChange={e => editForm.setData('folder_id', e.target.value)}
                                                         style={{ ...inputSt, margin: 0, minWidth: 140 }}
+                                                        disabled={officeLocked}
                                                     >
-                                                        <option value="">No office</option>
+                                                        {!officeLocked && <option value="">No office</option>}
                                                         {folders.map(f => (
                                                             <option key={f.id} value={String(f.id)}>{f.name}</option>
                                                         ))}

@@ -12,6 +12,7 @@ use App\Models\User;
 use Spatie\Permission\Models\Role;
 use App\Notifications\DocumentUploadedNotification;
 use App\Services\DocumentCodeGenerator;
+use App\Support\DocumentNumberLookup;
 use App\Support\DocumentSchema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -76,7 +77,7 @@ class DocumentController extends Controller
             ]);
 
         // Office is the folder itself, offered under the same grants.
-        $folderIds = $user->isAdmin() ? null : $user->folderIds();
+        $folderIds = $user->isSuperAdmin() ? null : $user->folderIds();
         $folders   = Folder::orderBy('name')
             ->when($folderIds !== null, fn ($q) => $q->whereKey($folderIds))
             ->get()
@@ -184,6 +185,12 @@ class DocumentController extends Controller
         $type   = $request->filled('document_type_id') ? DocumentType::with('folder')->find($request->document_type_id) : null;
         $office = $request->filled('office') ? Folder::find($request->office) : null;
 
+        // Only offices and types this user may see; an Office Admin never
+        // learns how far another office's count has run.
+        $user = auth()->user();
+        abort_if($type && ($ids = $user->visibleDocumentTypeIds()) !== null && ! in_array($type->id, $ids, true), 403);
+        abort_if($office && ! $user->isSuperAdmin() && ! in_array($office->id, $user->folderIds(), true), 403);
+
         return response()->json([
             'number'         => $this->codes->preview($office ?? $type?->folder, $type),
             'allow_override' => (bool) $type?->allow_override,
@@ -191,8 +198,26 @@ class DocumentController extends Controller
     }
 
     /**
+     * The live check behind the Document Number box, as the person types over
+     * the generated number: is it in the numbering format, do its office and
+     * type codes exist, and is it still free. Saving checks the same again.
+     */
+    public function checkNumber(Request $request, DocumentNumberLookup $lookup)
+    {
+        $request->validate(['number' => 'nullable|string|max:100']);
+
+        $number  = trim((string) $request->input('number', ''));
+        $problem = $number === '' ? null : ($lookup->problem($number) ?? (
+            DocumentCodeGenerator::isTaken($number) ? 'That document number is already used by another document.' : null
+        ));
+
+        return response()->json(['valid' => $problem === null, 'message' => $problem]);
+    }
+
+    /**
      * A document number typed over the generated one. Only document types set
-     * to "Override" accept one, and it must not already be on a document.
+     * to "Override" accept one; it must follow the numbering format with an
+     * office and type code that exist, and must not already be on a document.
      */
     private function overrideNumber(Request $request): ?string
     {
@@ -206,6 +231,10 @@ class DocumentController extends Controller
             throw ValidationException::withMessages([
                 'code_number' => 'This document type keeps its generated number; it cannot be changed.',
             ]);
+        }
+
+        if ($problem = app(DocumentNumberLookup::class)->problem($number)) {
+            throw ValidationException::withMessages(['code_number' => $problem]);
         }
 
         if (DocumentCodeGenerator::isTaken($number)) {

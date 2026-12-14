@@ -18,9 +18,10 @@ class FolderController extends Controller
         return redirect()->route('settings.index', ['tab' => 'folders']);
     }
 
+    /** Only a Super Admin opens offices. */
     public function store(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         $request->validate([
             'name'               => 'required|string|max:100|unique:folders,name',
@@ -43,9 +44,10 @@ class FolderController extends Controller
         return back();
     }
 
+    /** A Super Admin edits any office; an Office Admin only their own. */
     public function update(Request $request, Folder $folder)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->canAdministerOffice($folder->id), 403);
 
         $request->validate([
             'name'               => 'required|string|max:100|unique:folders,name,' . $folder->id,
@@ -66,9 +68,10 @@ class FolderController extends Controller
         return back();
     }
 
+    /** Only a Super Admin closes offices. */
     public function destroy(Folder $folder)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
 
         // SQL Server can't null these on delete itself (see the
         // link_department_to_folders and add_office_codes_and_numbering_counters

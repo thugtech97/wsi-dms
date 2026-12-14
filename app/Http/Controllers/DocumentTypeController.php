@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DocumentType;
 use App\Support\Abbreviation;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class DocumentTypeController extends Controller
 {
@@ -16,9 +17,10 @@ class DocumentTypeController extends Controller
 
     public function store(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isAdmin(), 403);
 
-        $request->validate($this->rules());
+        $this->forceOwnOffice($request);
+        $request->validate($this->rules($request));
 
         DocumentType::create($this->payload($request));
 
@@ -27,9 +29,10 @@ class DocumentTypeController extends Controller
 
     public function update(Request $request, DocumentType $documentType)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        $this->authorizeType($documentType);
 
-        $request->validate($this->rules($documentType));
+        $this->forceOwnOffice($request);
+        $request->validate($this->rules($request, $documentType));
 
         $documentType->update($this->payload($request));
 
@@ -38,18 +41,40 @@ class DocumentTypeController extends Controller
 
     public function destroy(DocumentType $documentType)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        $this->authorizeType($documentType);
         $documentType->delete();
 
         return back();
     }
 
-    private function rules(?DocumentType $type = null): array
+    /** A Super Admin may change any type; an Office Admin only their own office's. */
+    private function authorizeType(DocumentType $type): void
+    {
+        abort_unless(auth()->user()->canAdministerOffice($type->folder_id), 403);
+    }
+
+    /** An Office Admin's types always belong to their own office, whatever the form sent. */
+    private function forceOwnOffice(Request $request): void
+    {
+        $user = auth()->user();
+
+        if (! $user->isSuperAdmin()) {
+            $request->merge(['folder_id' => $user->folder_id]);
+        }
+    }
+
+    private function rules(Request $request, ?DocumentType $type = null): array
     {
         return [
-            'name'           => 'required|string|max:100|unique:document_types,name' . ($type ? ',' . $type->id : ''),
+            // Each office keeps its own list, so two offices may both have a "Memo".
+            'name'           => [
+                'required', 'string', 'max:100',
+                Rule::unique('document_types', 'name')
+                    ->where(fn ($q) => $request->folder_id ? $q->where('folder_id', $request->folder_id) : $q->whereNull('folder_id'))
+                    ->ignore($type?->id),
+            ],
             'code'           => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9-]+$/'],
-            'folder_id'      => 'nullable|exists:folders,id',
+            'folder_id'      => auth()->user()->isSuperAdmin() ? 'nullable|exists:folders,id' : 'required|exists:folders,id',
             'allow_override' => 'boolean',
         ];
     }

@@ -10,13 +10,14 @@ class RoleSeeder extends Seeder
 {
     public function run(): void
     {
-        $admin = Role::firstOrCreate(['name' => 'admin']);
+        $super = Role::firstOrCreate(['name' => User::SUPER_ADMIN]);
+        Role::firstOrCreate(['name' => User::OFFICE_ADMIN]);
         Role::firstOrCreate(['name' => 'user']);
 
-        // Assign admin role to the first user if one exists
+        // The first account runs the whole system.
         $firstUser = User::first();
         if ($firstUser) {
-            $firstUser->syncRoles([$admin]);
+            $firstUser->syncRoles([$super]);
         }
     }
 }

@@ -8,7 +8,7 @@ use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->admin = User::factory()->create();
-    $this->admin->assignRole(Role::create(['name' => 'admin']));
+    $this->admin->assignRole(Role::findOrCreate('super_admin'));
 
     $this->type = DocumentType::create(['name' => 'Contract']);
 

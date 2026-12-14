@@ -13,9 +13,14 @@ class AuditTrailController extends Controller
 {
     public function index(Request $request)
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        $me = auth()->user();
+        abort_unless($me->isAdmin(), 403);
+
+        // An Office Admin sees what the people of their own office did.
+        $userIds = $me->administeredUserIds();
 
         $audits = Audit::with('user')
+            ->when($userIds !== null, fn ($q) => $q->whereIn('user_id', $userIds))
             ->when($request->user_id, fn ($q) => $q->where('user_id', $request->user_id))
             ->when($request->event,   fn ($q) => $q->where('event', $request->event))
             ->when($request->from,    fn ($q) => $q->whereDate('created_at', '>=', $request->from))
@@ -37,7 +42,7 @@ class AuditTrailController extends Controller
 
         return Inertia::render('AuditTrail/Index', [
             'audits'  => $audits,
-            'users'   => User::orderBy('name')->get(['id', 'name']),
+            'users'   => User::orderBy('name')->when($userIds !== null, fn ($q) => $q->whereKey($userIds))->get(['id', 'name']),
             'filters' => $request->only(['user_id', 'event', 'from', 'to']),
         ]);
     }

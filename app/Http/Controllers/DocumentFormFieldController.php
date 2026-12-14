@@ -12,7 +12,7 @@ class DocumentFormFieldController extends Controller
 {
     private function authorizeAdmin(): void
     {
-        abort_if(! auth()->user()->hasRole('admin'), 403);
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
     }
 
     public function store(Request $request)

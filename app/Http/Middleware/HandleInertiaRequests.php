@@ -36,7 +36,14 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user() ? array_merge(
                     $request->user()->only('id', 'name', 'email'),
-                    ['role' => $request->user()->roles->first()?->name ?? 'user']
+                    [
+                        'role'           => $request->user()->roles->first()?->name ?? 'user',
+                        // Super Admin: everything. Office Admin: the admin pages for their office.
+                        'is_super_admin' => $request->user()->isSuperAdmin(),
+                        'is_admin'       => $request->user()->isAdmin(),
+                        'office_id'      => $request->user()->folder_id,
+                        'office'         => $request->user()->office?->name,
+                    ]
                 ) : null,
             ],
             'flash' => [

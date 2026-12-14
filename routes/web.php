@@ -32,12 +32,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Touched by the idle-logout timer so an active page keeps its server session.
     Route::get('/session/ping', fn () => response()->noContent())->name('session.ping');
 
-    // Dashboard (admin only)
+    // Dashboard (admins; an Office Admin sees their office)
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Documents
     Route::get('/documents/search', [DocumentController::class, 'search'])->name('documents.search');
     Route::get('/documents/next-number', [DocumentController::class, 'nextNumber'])->name('documents.next-number');
+    Route::get('/documents/check-number', [DocumentController::class, 'checkNumber'])->name('documents.check-number');
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
     Route::post('/documents/{document}/scan', [DocumentController::class, 'recordScan'])->name('documents.scan');
@@ -50,13 +51,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/document-types/{documentType}', [DocumentTypeController::class, 'update'])->name('document-types.update');
     Route::delete('/document-types/{documentType}', [DocumentTypeController::class, 'destroy'])->name('document-types.destroy');
 
-    // Folders, shown as Offices (admin only)
+    // Folders, shown as Offices (Super Admin; an Office Admin may edit their own)
     Route::get('/folders', [FolderController::class, 'index'])->name('folders.index');
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
     Route::put('/folders/{folder}', [FolderController::class, 'update'])->name('folders.update');
     Route::delete('/folders/{folder}', [FolderController::class, 'destroy'])->name('folders.destroy');
 
-    // Users (admin only)
+    // Users (admins; an Office Admin manages their office's accounts)
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
     Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
@@ -65,29 +66,29 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
     Route::delete('/roles/{role}', [UserController::class, 'destroyRole'])->name('roles.destroy');
 
-    // Audit Trail (admin only)
+    // Audit Trail (admins, scoped to the office for an Office Admin)
     Route::get('/audit-trail', [AuditTrailController::class, 'index'])->name('audit-trail.index');
 
-    // Reports (admin only)
+    // Reports (admins, scoped to the office for an Office Admin)
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/print/user-activity', [ReportController::class, 'printUserActivity'])->name('reports.print.user-activity');
     Route::get('/reports/print/document-list', [ReportController::class, 'printDocumentList'])->name('reports.print.document-list');
 
-    // Settings (admin only)
+    // Settings (Super Admin; an Office Admin gets the Document Types and Offices tabs)
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::post('/settings/reset', [SettingsController::class, 'reset'])->name('settings.reset');
     Route::post('/settings/numbering/reset', [SettingsController::class, 'resetSequence'])->name('settings.numbering.reset');
     Route::post('/settings/backup', [SettingsController::class, 'backup'])->name('settings.backup');
 
-    // Document form builder (admin only)
+    // Document form builder (Super Admin only)
     Route::post('/settings/document-fields', [DocumentFormFieldController::class, 'store'])->name('document-fields.store');
     Route::post('/settings/document-fields/reorder', [DocumentFormFieldController::class, 'reorder'])->name('document-fields.reorder');
     Route::put('/settings/document-fields/{documentFormField}', [DocumentFormFieldController::class, 'update'])->name('document-fields.update');
     Route::post('/settings/document-fields/{documentFormField}/toggle', [DocumentFormFieldController::class, 'toggle'])->name('document-fields.toggle');
     Route::delete('/settings/document-fields/{documentFormField}', [DocumentFormFieldController::class, 'destroy'])->name('document-fields.destroy');
 
-    // API applications (admin only)
+    // API applications (Super Admin only)
     Route::get('/api-clients', [ApiClientController::class, 'index'])->name('api-clients.index');
     Route::post('/api-clients', [ApiClientController::class, 'store'])->name('api-clients.store');
     Route::put('/api-clients/{apiClient}', [ApiClientController::class, 'update'])->name('api-clients.update');

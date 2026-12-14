@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
+import { roleLabel } from '@/Components/Dms/roles';
 
 // Settings → Offices tab (folders in the code). Lives on the Settings page, so no
 // layout of its own. An office's code fills {OFFICE} in the document number.
-export default function FoldersPanel({ folders, availableRoles }) {
+// An Office Admin (canCreate false) sees and edits only their own office: no
+// creating or deleting offices, which is the Super Admin's.
+export default function FoldersPanel({ folders, availableRoles, canCreate = true }) {
     const [editingFolder, setEditingFolder] = useState(null);
     const { confirm, dialog } = useConfirm();
 
@@ -43,7 +46,7 @@ export default function FoldersPanel({ folders, availableRoles }) {
             <div>
 
                 {/* Create */}
-                <Card title="Create Office">
+                {canCreate && <Card title="Create Office">
                     <form onSubmit={handleCreate}>
                         <div style={{ marginBottom: '1rem' }}>
                             <label style={labelSt}>Office Name</label>
@@ -98,7 +101,7 @@ export default function FoldersPanel({ folders, availableRoles }) {
                             {createForm.processing ? 'Creating...' : 'Create Office'}
                         </IndigoBtn>
                     </form>
-                </Card>
+                </Card>}
 
                 {/* List */}
                 <Card title={`${folders.length} Office${folders.length !== 1 ? 's' : ''}`}>
@@ -145,7 +148,7 @@ export default function FoldersPanel({ folders, availableRoles }) {
                                                             color: r.permission === 'manage' ? '#4f46e5' : '#15803d',
                                                             border: `1px solid ${r.permission === 'manage' ? '#c7d2fe' : '#bbf7d0'}`,
                                                         }}>
-                                                            {r.role_name} · {r.permission === 'manage' ? 'Manage' : 'Read Only'}
+                                                            {roleLabel(r.role_name)} · {r.permission === 'manage' ? 'Manage' : 'Read Only'}
                                                         </span>
                                                     ))}
                                                 </div>
@@ -154,7 +157,7 @@ export default function FoldersPanel({ folders, availableRoles }) {
                                         <td style={tdSt}>
                                             <div style={{ display: 'flex', gap: 8 }}>
                                                 <GhostBtn onClick={() => setEditingFolder(folder)}>Edit</GhostBtn>
-                                                <DangerBtn onClick={() => handleDelete(folder.id, folder.name)}>Delete</DangerBtn>
+                                                {canCreate && <DangerBtn onClick={() => handleDelete(folder.id, folder.name)}>Delete</DangerBtn>}
                                             </div>
                                         </td>
                                     </tr>
@@ -284,7 +287,7 @@ function RoleRow({ role, availableRoles, onChange, onRemove, errors, index }) {
             >
                 <option value="">Select role…</option>
                 {availableRoles.map(r => (
-                    <option key={r.id} value={String(r.id)}>{r.name}</option>
+                    <option key={r.id} value={String(r.id)}>{roleLabel(r.name)}</option>
                 ))}
             </select>
             <select

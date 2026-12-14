@@ -266,7 +266,7 @@ it('enforces the per application rate limit', function () {
 });
 
 it('keeps the admin page away from non admins', function () {
-    Role::findOrCreate('admin');
+    Role::findOrCreate('super_admin');
     $user = User::factory()->create();
 
     $this->actingAs($user)->get('/api-clients')->assertStatus(403);
@@ -274,7 +274,7 @@ it('keeps the admin page away from non admins', function () {
 
 it('renders the admin page for an admin', function () {
     $admin = User::factory()->create();
-    $admin->assignRole(Role::findOrCreate('admin'));
+    $admin->assignRole(Role::findOrCreate('super_admin'));
 
     $this->actingAs($admin)->get('/api-clients')
         ->assertOk()
@@ -286,7 +286,7 @@ it('renders the admin page for an admin', function () {
 
 it('lets an admin register an application and see the token once', function () {
     $admin = User::factory()->create();
-    $admin->assignRole(Role::findOrCreate('admin'));
+    $admin->assignRole(Role::findOrCreate('super_admin'));
 
     $this->actingAs($admin)
         ->post('/api-clients', [

@@ -14,7 +14,7 @@ beforeEach(function () {
 
     // Filing into a class needs a folder grant; admins may file anywhere.
     $this->user = User::factory()->create();
-    $this->user->assignRole(Role::findOrCreate('admin'));
+    $this->user->assignRole(Role::findOrCreate('super_admin'));
     $this->type = DocumentType::create(['name' => 'Contract']);
 });
 
@@ -92,16 +92,16 @@ it('lets the user override the number only for types that allow it', function ()
     $locked = DocumentType::create(['name' => 'Order', 'code' => 'ORD']);
 
     $this->actingAs($this->user)
-        ->post('/documents', ['label' => 'Doc', 'document_type_id' => $open->id, 'code_types' => ['QR', 'Barcode'], 'code_number' => 'MEMO-SPECIAL-7'])
+        ->post('/documents', ['label' => 'Doc', 'document_type_id' => $open->id, 'code_types' => ['QR', 'Barcode'], 'code_number' => 'MEMO-0777'])
         ->assertSessionHasNoErrors();
 
     $codes = Document::firstOrFail()->codes;
-    expect($codes[0]->code_id)->toBe('#QR-MEMO-SPECIAL-7')
-        ->and($codes[1]->code_value)->toBe('MEMO-SPECIAL-7');
+    expect($codes[0]->code_id)->toBe('#QR-MEMO-0777')
+        ->and($codes[1]->code_value)->toBe('MEMO-0777');
 
     // The same number twice is refused.
     $this->actingAs($this->user)
-        ->post('/documents', ['label' => 'Doc', 'document_type_id' => $open->id, 'code_types' => ['QR'], 'code_number' => 'MEMO-SPECIAL-7'])
+        ->post('/documents', ['label' => 'Doc', 'document_type_id' => $open->id, 'code_types' => ['QR'], 'code_number' => 'MEMO-0777'])
         ->assertSessionHasErrors('code_number');
 
     // An immutable type keeps its generated number.
@@ -212,4 +212,64 @@ it('deletes every code image with the document', function () {
 
     expect(Document::count())->toBe(0)
         ->and(App\Models\DocumentCode::count())->toBe(0);
+});
+
+describe('typed-over document numbers', function () {
+    beforeEach(function () {
+        SystemSetting::set('numbering_format', '{OFFICE}-{TYPE}-{YYYY}-{NNNN}');
+        $this->gao  = Folder::create(['name' => 'General Administration Office', 'code' => 'GAO']);
+        $this->memo = DocumentType::create(['name' => 'Memo', 'code' => 'MEMO', 'folder_id' => $this->gao->id, 'allow_override' => true]);
+
+        $this->fileWith = fn (string $number) => $this->actingAs($this->user)->post('/documents', [
+            'label' => 'Doc', 'document_type_id' => $this->memo->id, 'department' => $this->gao->id,
+            'code_types' => ['QR'], 'code_number' => $number,
+        ]);
+    });
+
+    it('accepts a number whose office and type codes exist', function () {
+        ($this->fileWith)('GAO-MEMO-2025-0042')->assertSessionHasNoErrors();
+
+        expect(Document::firstOrFail()->codes[0]->code_value)->toBe('GAO-MEMO-2025-0042');
+    });
+
+    it('refuses an office code that does not exist', function () {
+        ($this->fileWith)('XYZ-MEMO-2025-0042')
+            ->assertSessionHasErrors(['code_number' => 'There is no office with the code “XYZ”.']);
+
+        expect(Document::count())->toBe(0);
+    });
+
+    it('refuses a document type code that does not exist', function () {
+        ($this->fileWith)('GAO-NOPE-2025-0042')
+            ->assertSessionHasErrors(['code_number' => 'There is no document type with the code “NOPE”.']);
+    });
+
+    it('names both codes when neither exists', function () {
+        ($this->fileWith)('XYZ-NOPE-2025-0042')
+            ->assertSessionHasErrors(['code_number' => 'There is no office with the code “XYZ” and no document type with the code “NOPE”.']);
+    });
+
+    it('refuses a number that is not in the numbering format', function () {
+        ($this->fileWith)('just-some-text')
+            ->assertSessionHasErrors(['code_number' => 'This does not follow the numbering format OFFICE-TYPE-YYYY-NNNN.']);
+    });
+
+    it('reads codes that hold a dash and ignores letter case', function () {
+        Folder::create(['name' => 'HR Two', 'code' => 'HR-2']);
+
+        expect(app(App\Support\DocumentNumberLookup::class)->problem('HR-2-MEMO-2025-0001'))->toBeNull()
+            ->and(app(App\Support\DocumentNumberLookup::class)->problem('gao-memo-2025-0001'))->toBeNull();
+    });
+
+    it('checks a number live while it is typed', function () {
+        $check = fn (string $number) => $this->actingAs($this->user)
+            ->getJson('/documents/check-number?number=' . urlencode($number))->assertOk()->json();
+
+        expect($check('GAO-MEMO-2025-0001'))->toBe(['valid' => true, 'message' => null])
+            ->and($check('XYZ-MEMO-2025-0001'))->toBe(['valid' => false, 'message' => 'There is no office with the code “XYZ”.']);
+
+        ($this->fileWith)('GAO-MEMO-2025-0001');
+
+        expect($check('GAO-MEMO-2025-0001'))->toBe(['valid' => false, 'message' => 'That document number is already used by another document.']);
+    });
 });

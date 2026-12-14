@@ -4,11 +4,16 @@ import DynamicFormFields, { emptyFormData, inputStyle, labelStyle } from './Dyna
 
 export default function UploadPanel({ documentTypes, folders = [], users = [], roles = [], formFields = [], defaultOfficeId = null, onSuccess }) {
     // The form starts on the office of the signed-in account, when that is an
-    // office they may add documents to and the Office field is on the form.
+    // office they may add documents to and the Office field is on the form,
+    // and on that office's first document type — so the number it will be
+    // issued shows straight away, before anything is picked.
     const startOffice = defaultOfficeId
         && formFields.some(f => f.key === 'department')
-        && folders.some(f => String(f.id) === String(defaultOfficeId))
+        && folders.some(f => String(f.id) === String(defaultOfficeId) && f.can_manage !== false)
         ? String(defaultOfficeId) : null;
+    const startType = startOffice && formFields.some(f => f.key === 'document_type_id')
+        ? documentTypes.find(t => String(t.folder_id) === startOffice && t.can_manage !== false)
+        : null;
 
     // Field list is admin-managed (Settings → Document Form). code_types is not —
     // the tracking code is a fixed part of every document. Tick both to have a
@@ -16,6 +21,7 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
     const { data, setData, post, processing, errors, reset, transform } = useForm({
         ...emptyFormData(formFields),
         ...(startOffice ? { department: startOffice } : {}),
+        ...(startType ? { document_type_id: String(startType.id) } : {}),
         code_types:  ['QR'],
         code_number: '',
     });
@@ -49,10 +55,31 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
     }, [canOverride]);
 
     // Only a number actually typed over the preview is sent.
-    transform(d => ({
-        ...d,
-        code_number: canOverride && edited && d.code_number.trim() !== (preview.number ?? '') ? d.code_number.trim() : '',
-    }));
+    const typedNumber = canOverride && edited && data.code_number.trim() !== (preview.number ?? '') ? data.code_number.trim() : '';
+    transform(d => ({ ...d, code_number: typedNumber }));
+
+    // A typed number is looked up as it is typed: it must follow the numbering
+    // format, with an office code and a document type code that exist, and
+    // must not be taken. Saving checks the same on the server.
+    const [check, setCheck] = useState({ state: 'idle', message: null });
+
+    useEffect(() => {
+        if (typedNumber === '') { setCheck({ state: 'idle', message: null }); return; }
+
+        let live = true;
+        setCheck({ state: 'checking', message: null });
+        const timer = setTimeout(() => {
+            window.axios.get(route('documents.check-number'), { params: { number: typedNumber } })
+                .then(res => live && setCheck(res.data.valid
+                    ? { state: 'valid', message: null }
+                    : { state: 'invalid', message: res.data.message }))
+                .catch(() => live && setCheck({ state: 'idle', message: null }));
+        }, 300);
+
+        return () => { live = false; clearTimeout(timer); };
+    }, [typedNumber]);
+
+    const numberInvalid = check.state === 'invalid';
 
     function toggleCodeType(type) {
         setData('code_types', data.code_types.includes(type)
@@ -61,9 +88,11 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
     }
 
     const sources = { document_types: documentTypes, folders, users, roles };
+    const blocked = processing || data.code_types.length === 0 || numberInvalid;
 
     function handleSubmit(e) {
         e.preventDefault();
+        if (numberInvalid) return;
         post(route('documents.store'), {
             onSuccess: () => { reset(); setEdited(false); onSuccess?.(); },
         });
@@ -107,7 +136,8 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
                                         onChange={e => { setEdited(true); setData('code_number', e.target.value); }}
                                         placeholder={preview.loading ? 'Loading…' : 'Random number when saved'}
                                         maxLength={100}
-                                        style={{ ...inputStyle, fontFamily: 'monospace' }}
+                                        aria-invalid={numberInvalid}
+                                        style={{ ...inputStyle, fontFamily: 'monospace', ...(numberInvalid ? { borderColor: '#ef4444' } : {}) }}
                                     />
                                     {edited && (
                                         <button type="button" onClick={() => { setEdited(false); setData('code_number', ''); }}
@@ -117,9 +147,17 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
                                         </button>
                                     )}
                                 </div>
-                                <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>
-                                    Generated for this office and type. You may change it.
-                                </p>
+                                {check.state === 'invalid' ? (
+                                    <p style={{ color: '#ef4444', fontSize: '0.75rem', marginTop: 4 }}>Invalid: {check.message}</p>
+                                ) : check.state === 'valid' ? (
+                                    <p style={{ color: '#16a34a', fontSize: '0.72rem', marginTop: 4 }}>✓ Valid: the office and document type codes exist.</p>
+                                ) : check.state === 'checking' ? (
+                                    <p style={{ color: '#94a3b8', fontSize: '0.72rem', marginTop: 4 }}>Checking…</p>
+                                ) : (
+                                    <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>
+                                        Generated for this office and type. You may change it.
+                                    </p>
+                                )}
                             </>
                         ) : (
                             <>
@@ -131,7 +169,7 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
                                 </p>
                             </>
                         )}
-                        {errors.code_number && (
+                        {errors.code_number && !numberInvalid && (
                             <p style={{ color: '#ef4444', fontSize: '0.75rem', marginTop: 4 }}>{errors.code_number}</p>
                         )}
                     </div>
@@ -168,8 +206,8 @@ export default function UploadPanel({ documentTypes, folders = [], users = [], r
                     {/* Submit */}
                     <button
                         type="submit"
-                        disabled={processing || data.code_types.length === 0}
-                        style={{ width: '100%', padding: '0.55rem 1rem', background: (processing || data.code_types.length === 0) ? '#a5b4fc' : '#6366f1', color: '#fff', fontWeight: 600, fontSize: '0.85rem', borderRadius: 6, border: 'none', cursor: (processing || data.code_types.length === 0) ? 'not-allowed' : 'pointer', transition: 'background 0.15s' }}
+                        disabled={blocked}
+                        style={{ width: '100%', padding: '0.55rem 1rem', background: blocked ? '#a5b4fc' : '#6366f1', color: '#fff', fontWeight: 600, fontSize: '0.85rem', borderRadius: 6, border: 'none', cursor: blocked ? 'not-allowed' : 'pointer', transition: 'background 0.15s' }}
                     >
                         {processing ? 'Saving…' : 'Save Document'}
                     </button>

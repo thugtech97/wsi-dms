@@ -6,9 +6,13 @@ import DocumentTypesPanel from '@/Components/Dms/DocumentTypesPanel';
 import FoldersPanel from '@/Components/Dms/FoldersPanel';
 import { useConfirm } from '@/Components/Dms/ConfirmDialog';
 
-const TABS = [['general', 'General Settings'], ['form', 'Document Form'], ['types', 'Document Types'], ['folders', 'Offices'], ['code', 'Code Format']];
+const ALL_TABS = [['general', 'General Settings'], ['form', 'Document Form'], ['types', 'Document Types'], ['folders', 'Offices'], ['code', 'Code Format']];
 
-export default function SettingsIndex({ settings, systemInfo, formFields = [], fieldTypes = [], choiceTypes = [], documentTypes = [], folders = [], availableRoles = [], tab = 'general', numberingSample = { office: 'GAO', type: 'MEMO' }, numberingCounters = [], lastBackup = null }) {
+// An Office Admin (scope "office") manages their own office's document types
+// and the office itself; the system-wide tabs are for the Super Admin.
+const OFFICE_TABS = ['types', 'folders'];
+
+export default function SettingsIndex({ settings, systemInfo, formFields = [], fieldTypes = [], choiceTypes = [], documentTypes = [], folders = [], availableRoles = [], tab = 'general', scope = 'all', numberingSample = { office: 'GAO', type: 'MEMO' }, numberingCounters = [], lastBackup = null }) {
     const { flash } = usePage().props;
     const { confirm, notify, dialog } = useConfirm();
 
@@ -33,7 +37,9 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
 
     const [saving, setSaving]     = useState(false);
     const [backingUp, setBackingUp] = useState(false);
-    const [activeTab, setActiveTab] = useState(TABS.some(([k]) => k === tab) ? tab : 'general');
+    const officeScope = scope === 'office';
+    const TABS = officeScope ? ALL_TABS.filter(([k]) => OFFICE_TABS.includes(k)) : ALL_TABS;
+    const [activeTab, setActiveTab] = useState(TABS.some(([k]) => k === tab) ? tab : TABS[0][0]);
 
     function set(key, value) { setForm(f => ({ ...f, [key]: value })); }
 
@@ -125,7 +131,9 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
                     <div>
                         <h1 style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a', margin: 0 }}>Settings</h1>
-                        <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: '2px 0 0' }}>Configure system preferences and management options.</p>
+                        <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: '2px 0 0' }}>{officeScope
+                            ? `Document types and settings of ${folders[0]?.name ?? 'your office'}.`
+                            : 'Configure system preferences and management options.'}</p>
                     </div>
                     <Link href={route('audit-trail.index')} style={{
                         display: 'flex', alignItems: 'center', gap: 6,
@@ -164,10 +172,13 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
 
                 <form onSubmit={handleSave}>
                     {/* 3-column grid matching settings.html exactly */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem' }}>
+                    {/* Two shared rows, filled column by column: the cards of a row
+                        stretch to the tallest one, so the grid lines up. The column
+                        wrappers below use display: contents to stay out of the way. */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gridTemplateRows: 'auto auto', gridAutoFlow: 'column', gap: '1.5rem' }}>
 
                         {/* ── COLUMN 1 ─────────────────────────────── */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                        <div style={{ display: 'contents' }}>
 
                             {/* General Settings */}
                             <Card title="General Settings">
@@ -202,9 +213,6 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                                         ['24-Hour (HH:mm)',  '24-Hour (HH:mm)'],
                                     ]} />
                                 </Field>
-                                <div style={{ paddingTop: 4, display: 'flex', justifyContent: 'flex-end' }}>
-                                    <SaveBtn saving={saving} />
-                                </div>
                             </Card>
 
                             {/* Session Settings */}
@@ -228,7 +236,7 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                         </div>
 
                         {/* ── COLUMN 2 ─────────────────────────────── */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                        <div style={{ display: 'contents' }}>
 
                             {/* Document Numbering */}
                             <Card title="Document Numbering">
@@ -309,7 +317,7 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                         </div>
 
                         {/* ── COLUMN 3 ─────────────────────────────── */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                        <div style={{ display: 'contents' }}>
 
                             {/* System Information */}
                             <Card title="System Information">
@@ -350,14 +358,19 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                                             <span style={{ color: '#94a3b8' }}>{a.icon}</span>{a.label}
                                           </button>
                                 ))}
-                                <button type="button" onClick={resetSystemSettings} style={{ ...qaStyle, borderColor: '#fee2e2', background: 'rgba(254,242,242,0.3)', color: '#dc2626', marginTop: 8 }}
-                                    onMouseEnter={e => e.currentTarget.style.background = '#fef2f2'}
-                                    onMouseLeave={e => e.currentTarget.style.background = 'rgba(254,242,242,0.3)'}>
-                                    <span style={{ color: '#dc2626' }}><DangerIcon /></span> Reset System Settings
-                                </button>
                             </Card>
 
                         </div>
+                    </div>
+
+                    {/* Save covers every card on this tab, so it sits under all of them, beside Reset. */}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.75rem', marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid #e2e8f0' }}>
+                        <button type="button" onClick={resetSystemSettings} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.45rem 1.25rem', border: '1px solid #fecaca', borderRadius: 8, background: '#fff', color: '#dc2626', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                            onMouseEnter={e => e.currentTarget.style.background = '#fef2f2'}
+                            onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
+                            <DangerIcon /> Reset System Settings
+                        </button>
+                        <SaveBtn saving={saving} />
                     </div>
                 </form>
                 </>}
@@ -375,9 +388,9 @@ export default function SettingsIndex({ settings, systemInfo, formFields = [], f
                     />
                 </>}
 
-                {activeTab === 'types'   && <DocumentTypesPanel documentTypes={documentTypes} folders={folders} />}
+                {activeTab === 'types'   && <DocumentTypesPanel documentTypes={documentTypes} folders={folders} officeLocked={officeScope} />}
 
-                {activeTab === 'folders' && <FoldersPanel folders={folders} availableRoles={availableRoles} />}
+                {activeTab === 'folders' && <FoldersPanel folders={folders} availableRoles={availableRoles} canCreate={!officeScope} />}
 
                 {activeTab === 'code' && <CodeCustomizer />}
 
